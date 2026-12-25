@@ -1,0 +1,2435 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Magpie</title>
+<meta name="description" content="A clipboard manager that lives in your Mac&#8217;s notch. Free, with your latest 500 clips: searchable, sorted, and never online.">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="canonical" href="https://gkahadane123.github.io/magpie/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gkahadane123.github.io/magpie/">
+<meta property="og:title" content="Magpie: everything you copy, hoarded">
+<meta property="og:description" content="A clipboard manager that lives in your Mac&#8217;s notch. Free, with your latest 500 clips.">
+<meta property="og:image" content="https://gkahadane123.github.io/magpie/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.15.0/gsap.min.js" integrity="sha512-oJ8QbaQThQoJZ7oEv+29jfPM6CcP+zUxh3PKJs1vyOhx0UraUrE7PQgeItu3dOuCJyrzWpoYMsVjkkPEBzbUqw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.15.0/ScrollTrigger.min.js" integrity="sha512-OaIE7ud4P04EhnBuhEcm0wQSceIxbi2pV03oBLS/+F6ampfxsnxcIxOp7H2eF9G7N0kEht0VAzOLG+dTLSo17Q==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.15.0/ScrambleTextPlugin.min.js" integrity="sha512-LFsi0vwqzvktxcWcNkQlqn9xBJKcZLQ/kEVKCPCZTwbdecr2hg25864m0dR5RAnbc7NIMd3YOX8igZWMgXWuaQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>
+  // Hold the page for the moment it takes the deferred motion script to set the
+  // entrance's first frame, so the finished layout never flashes before it
+  // animates in. Never longer than 2.5s, and never with reduced motion.
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.documentElement.classList.add('m-hold');
+    setTimeout(function () { document.documentElement.classList.remove('m-hold'); }, 2500);
+  }
+</script>
+
+<style>
+  /* >>> also on the small pages, see build.py */
+  /* One deliberate light world: a black panel hanging off a white screen edge.
+     The whole design rests on that contrast, so there is no dark variant. */
+  :root {
+    --paper:      #FFFFFF;
+    --mist:       #F2F5F4;   /* raised quiet surfaces, faint teal cast       */
+    --mist-2:     #E7ECEB;
+    --ink:        #0B0F0E;   /* text, and the panel itself                   */
+    --graphite:   #56615E;   /* secondary text, AA on white                  */
+    --faint:      #687572;   /* fine print, 4.8:1                            */
+    --line:       rgba(11,15,14,.10);
+    --sheen:      #0A7A68;   /* teal as text on white, 5.3:1                 */
+    --sheen-lit:  #2ED3B7;   /* the app's real teal, for use on black        */
+    --shimmer:    #6553F0;   /* tail violet -- inside illustrations only      */
+    --butter:     #FFE58A;   /* sticker notes                                */
+    --panel-2:    #181E1D;
+    --panel-ink:  #EEF3F2;
+    --panel-mute: #8A9794;
+    --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+    --font-body:    "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-mono:    "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --display-weight: 800;
+    --display-track:  -0.035em;
+    --gem: .56em;              /* sized to the display face's x-height         */
+    --shadow-1: 0 8px 22px -12px rgba(11,15,14,.4);
+    --shadow-2: 0 30px 60px -34px rgba(11,15,14,.5);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html { background: var(--paper); scroll-behavior: smooth; scroll-padding-bottom: 88px; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 16px/1.55 var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  img { max-width: 100%; height: auto; }
+  /* Author display rules outrank the browser's own [hidden]; restate it so the
+     toast stays gone when the page is self-hosted without the viewer's reset. */
+  [hidden] { display: none !important; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--sheen); outline-offset: 3px; border-radius: 6px; }
+  .skip {
+    position: absolute; left: 12px; top: -60px; z-index: 50;
+    background: var(--ink); color: var(--paper); padding: 10px 14px; border-radius: 10px;
+    font-weight: 600; text-decoration: none;
+  }
+  .skip:focus { top: 12px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: .98;
+    margin: 0; text-wrap: balance;
+  }
+  /* Sized so the longest title (about 19em) fits one line wherever the size
+     tracks the viewport; only phones need a second line. Below 390 everything
+     shrinks along, so that what fits there fits on smaller ones as well. */
+  h2 { font-size: min(6.77vw, clamp(1.65rem, 4.4vw, 3.15rem)); }
+  h3 { font-size: 1.24rem; letter-spacing: calc(var(--display-track) * .6); line-height: 1.15; }
+  p { margin: 0; }
+  /* <<< */
+
+  .eyebrow {
+    font: 600 .72rem/1 var(--font-mono);
+    letter-spacing: .14em; text-transform: uppercase; color: var(--sheen);
+  }
+  /* Every label carries the bird's gem, and it twinkles as its section arrives. */
+  .eyebrow::before {
+    content: ""; display: inline-block; width: .9em; height: .76em; margin-right: .7em; vertical-align: -.1em;
+    background: currentColor; clip-path: polygon(24% 0, 76% 0, 100% 36%, 50% 100%, 0 36%);
+  }
+  .eyebrow.lit::before { animation: twinkle .75s cubic-bezier(.34,1.56,.64,1) both; }
+  @keyframes twinkle {
+    0%   { transform: scale(0) rotate(-120deg); }
+    70%  { transform: scale(1.35) rotate(10deg); }
+    100% { transform: none; }
+  }
+  ::selection { background: var(--butter); color: var(--ink); }
+  /* The diamond in three colourways; a pasted colour sets its own. */
+  .gem-violet { --g1: #C9C1FF; --g2: #7C6BFF; --g3: #4A38CF; --g4: #A195FF; }
+  .gem-gold   { --g1: #FFF0B3; --g2: #F6C744; --g3: #C99218; --g4: #FFDD73; }
+  .wrap { max-width: 1080px; margin-inline: auto; padding-inline: 20px; }
+  section { padding-block: clamp(72px, 10vw, 128px); }
+  .head h2 { margin-top: 14px; }
+  .head p:not(.eyebrow) { margin-top: 16px; color: var(--graphite); font-size: 1.06rem; max-width: 36rem; }
+  .head.center { margin-inline: auto; text-align: center; }
+  .head.center p:not(.eyebrow) { margin-inline: auto; }
+
+  kbd {
+    display: inline-grid; place-items: center;
+    min-width: 30px; height: 30px; padding: 0 8px;
+    font: 600 .82rem/1 var(--font-mono); color: var(--ink);
+    background: var(--paper); border: 1px solid var(--mist-2);
+    border-bottom-width: 3px; border-radius: 8px;
+  }
+
+  /* >>> */
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 14px 24px; border-radius: 99px;
+    background: var(--ink); color: var(--paper);
+    font: 600 .98rem/1 var(--font-body); text-decoration: none;
+    border: 0; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-1); }
+  .btn:active { transform: translateY(0) scale(.98); }
+  .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .btn.ghost:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  /* <<< */
+
+  /* A command for Terminal. Second to the black button, so it stays quiet. */
+  .cmd {
+    display: inline-flex; align-items: center; gap: 14px; max-width: 100%;
+    padding: 5px 5px 5px 20px; border-radius: 99px; background: var(--mist); text-align: left;
+  }
+  .cmd code { font: 500 .82rem/1.5 var(--font-mono); color: var(--graphite); }
+  .cmd code::before { content: "$ "; color: var(--faint); }   /* so it isn't copied */
+  .cmd button {
+    flex: none; min-width: 76px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; cursor: pointer;
+    font: 600 .82rem/1 var(--font-body); color: var(--ink); background: var(--paper);
+    box-shadow: inset 0 0 0 1.5px var(--line); transition: box-shadow .15s ease;
+  }
+  .cmd button:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+  .sticker {
+    display: inline-block; background: var(--butter); color: var(--ink);
+    font: 600 .82rem/1.3 var(--font-body);
+    padding: 8px 12px; border-radius: 8px; transform: rotate(-4deg);
+    box-shadow: var(--shadow-1);
+  }
+
+  /* ---- The menu bar and the notch ------------------------------------- */
+  .menubar {
+    position: relative; z-index: 1;
+    height: 36px; padding-inline: 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: #FAFBFB; border-bottom: 1px solid var(--line);
+    font-size: .84rem; font-weight: 500;
+  }
+  .menubar nav { display: flex; align-items: center; gap: 20px; }
+  .menubar a { text-decoration: none; }
+  .menubar nav a:not(.brand) { color: var(--graphite); }
+  .menubar nav a:not(.brand):hover { color: var(--ink); }
+  .brand { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; }
+  .brand img { width: 18px; height: 18px; border-radius: 5px; }
+  .mb-cta {
+    background: var(--ink); color: var(--paper) !important;
+    padding: 5px 12px; border-radius: 99px; font-size: .8rem; font-weight: 600;
+  }
+
+  .notch-wrap {
+    position: relative; z-index: 2;
+    width: min(640px, calc(100% - 32px));
+    margin: -36px auto 0;          /* sits over the menu bar, flush with the top */
+  }
+  .notch {
+    position: relative;
+    background: var(--ink); color: var(--panel-ink);
+    border-radius: 0 0 28px 28px;
+    padding: 30px 14px 0;
+    box-shadow: var(--shadow-2);
+    transform-origin: top center;
+  }
+  /* Concave flares where the panel meets the screen edge. */
+  .notch::before, .notch::after {
+    content: ""; position: absolute; top: 0; width: 20px; height: 20px; pointer-events: none;
+  }
+  .notch::before { left: -20px;  background: radial-gradient(circle at 0 100%,   transparent 20px, var(--ink) 20.5px); }
+  .notch::after  { right: -20px; background: radial-gradient(circle at 100% 100%, transparent 20px, var(--ink) 20.5px); }
+  @keyframes drop { from { transform: translateY(-16px) scaleY(.94); } to { transform: none; } }
+
+  .cam {
+    position: absolute; top: 11px; left: 50%; transform: translateX(-50%);
+    width: 9px; height: 9px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #2A3634, #0E1312 70%);
+    box-shadow: 0 0 0 2px #151B1A;
+  }
+
+  .p-search { display: flex; gap: 7px; align-items: center; }
+  .p-field {
+    flex: 1; display: flex; align-items: center; gap: 7px;
+    background: var(--panel-2); border-radius: 99px; padding: 8px 12px;
+    color: var(--panel-mute); font-size: .8rem;
+  }
+  .p-dot {
+    width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2);
+    display: grid; place-items: center; flex: none;
+  }
+  .p-pills { display: flex; gap: 5px; margin-top: 9px; overflow: hidden; }
+  .p-pill {
+    flex: none; font-size: .7rem; font-weight: 500; white-space: nowrap;
+    padding: 4px 9px; border-radius: 99px; background: var(--panel-2); color: #A5B1AE;
+  }
+  .p-pill b { font-weight: 400; opacity: .55; margin-left: 3px; font-variant-numeric: tabular-nums; }
+  .p-pill.on { background: var(--panel-ink); color: var(--ink); }
+
+  .p-strip { display: flex; gap: 8px; margin-top: 10px; overflow: hidden; }
+  .p-card {
+    flex: none; width: 112px; height: 112px; border-radius: 13px;
+    background: var(--panel-2); position: relative; overflow: hidden;
+    font-size: .64rem; line-height: 1.35;
+  }
+  .p-card.sel { box-shadow: inset 0 0 0 2px var(--sheen-lit); }
+  .p-card .n {
+    position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%;
+    display: grid; place-items: center; font-size: .6rem; font-weight: 700;
+    background: rgba(0,0,0,.5); color: var(--panel-ink);
+  }
+  .p-card.sel .n { background: var(--sheen-lit); color: var(--ink); }
+  .p-card .body { position: absolute; inset: 27px 9px 28px; overflow: hidden; overflow-wrap: anywhere; color: #C9D3D0; }
+  .p-card .mono { font-family: var(--font-mono); font-size: .56rem; line-height: 1.5; }
+  .p-card .meta {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 26px; padding-inline: 7px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: linear-gradient(transparent, rgba(0,0,0,.65));
+    font-size: .58rem; color: #DCE4E2;
+  }
+  .p-card .chip { padding: 2px 6px; border-radius: 99px; background: rgba(0,0,0,.5); }
+  .p-card.colour .body { color: #fff; }
+  .p-card.colour .nm { font-weight: 700; font-size: .72rem; display: block; }
+  .p-card.shot .body {
+    inset: 26px 8px 28px; background: #F4F6F6; border-radius: 5px; padding: 6px;
+    color: #1E2423; font-size: .5rem; line-height: 1.4;
+  }
+  .p-card.shot .ocr-chip {
+    position: absolute; right: 6px; bottom: 30px; font-size: .52rem; font-weight: 600;
+    padding: 2px 5px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff;
+  }
+  .p-foot {
+    display: flex; gap: 12px; align-items: center;
+    margin-top: 10px; padding-block: 9px 12px;
+    border-top: 1px solid rgba(255,255,255,.07);
+    font-size: .64rem; color: var(--panel-mute);
+  }
+  .p-foot kbd {
+    min-width: 0; height: 17px; padding: 0 5px; font-size: .56rem; border-width: 0;
+    background: var(--panel-2); color: #C9D3D0; border-radius: 4px; margin-right: 4px;
+  }
+
+  /* The bird perches on the panel's rim: its image is cropped to its own
+     outline, so bottom: 0 puts its feet exactly on the edge. */
+  .perch {
+    position: absolute; right: 30px; bottom: 0; width: 124px; z-index: 3;
+    transform-origin: bottom center;
+    display: block; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .perch .bird, .perch .face { display: block; }
+  /* A glint for the diamond in its beak, and a crown it has to earn. */
+  .perch .beak-glint {
+    position: absolute; left: 80%; top: 21%; width: 16%; color: #fff; visibility: hidden; pointer-events: none;
+  }
+  .perch .crown {
+    position: absolute; left: 34%; top: -17%; width: 42%; rotate: -10deg; visibility: hidden; pointer-events: none;
+  }
+  .crowned .perch .crown { visibility: visible; }
+  .bubble {
+    position: absolute; right: 62%; bottom: 84%; z-index: 1; white-space: nowrap; pointer-events: none;
+    padding: 7px 11px; border-radius: 12px 12px 3px 12px; background: var(--paper); color: var(--ink);
+    font: 600 .78rem/1.2 var(--font-body); box-shadow: 0 8px 18px -10px rgba(11,15,14,.55);
+    transform-origin: 100% 100%; visibility: hidden;
+  }
+  .bubble.on { visibility: visible; }
+  /* The feather it knocks loose on landing, lying just under the panel by the
+     bird. The button is a comfortable 44px; the feather in it is small. */
+  .dropped {
+    position: absolute; z-index: 4; top: 100%; right: 138px; width: 44px; height: 44px;
+    display: grid; place-items: center; padding: 0; border: 0; background: none;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .dropped svg { width: 15px; height: auto; rotate: 74deg; filter: drop-shadow(0 3px 3px rgba(11,15,14,.2)); }
+  /* Three layers so three motions never fight over one transform: the perch
+     flies and bobs, the bird hops and squashes, its face turns around. */
+  .perch .bird { transform-origin: 50% 100%; }
+  .perch .face { position: relative; }
+  .perch img { display: block; width: 100%; height: auto; }
+  .perch .blink { position: absolute; inset: 0; opacity: 0; }
+  /* Only if GSAP never arrives: the old CSS entrance. */
+  .m-static .notch { animation: drop .75s cubic-bezier(.2,1.2,.35,1) both; }
+  .m-static .perch { animation: land .7s .45s cubic-bezier(.3,1.5,.5,1) both, bob 4.2s 1.3s ease-in-out infinite; }
+  @keyframes land {
+    0%   { transform: translateY(-30px); }
+    65%  { transform: translateY(1px) scale(1.03, .96); }
+    100% { transform: translateY(0); }
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0) rotate(0); }
+    50%      { transform: translateY(-5px) rotate(-1.4deg); }
+  }
+
+  .notch-note {
+    position: absolute; top: 118px; right: calc(100% + 26px); white-space: nowrap;
+  }
+  .notch-note svg { position: absolute; right: -30px; top: 6px; }
+
+  /* ---- Hero copy ----------------------------------------------------- */
+  #top { position: relative; }
+  .hero { position: relative; z-index: 1; }
+  .loot { position: absolute; inset: 0; pointer-events: none; }
+  .lg { position: absolute; left: var(--x); top: var(--y); width: var(--s); }
+  .lg svg {
+    display: block; width: 100%; height: auto; rotate: var(--r, 0deg); pointer-events: auto;
+    filter: drop-shadow(0 8px 8px rgba(11,15,14,.12));
+  }
+  .lg-spark svg { filter: none; }
+  /* Things you can take are marked once the hoard is listening. */
+  .hoarding .gem-o, .hoarding #price-coin { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .hero { text-align: center; padding-block: clamp(44px, 6vw, 68px) clamp(56px, 8vw, 88px); }
+  .hero h1 { font-size: clamp(2.1rem, 6.2vw, 4.4rem); margin-top: 18px; }
+  /* The two halves share a line when it fits, and break between them when not.
+     Top-aligned, so clipping them for the entrance can't shift the baseline. */
+  .hero h1 span.l { display: inline-block; vertical-align: top; }
+  .hero h1 .li { display: block; }
+  /* While the headline rises, each line clips its own text; the padding and
+     negative margin give ascenders and descenders room without moving layout. */
+  .m-mask .hero h1 .l { overflow: hidden; padding-block: .1em .16em; margin-block: -.1em -.16em; }
+  .gem-o {
+    position: relative;
+    display: inline-block; width: var(--gem); height: var(--gem);
+    vertical-align: -.015em; margin-inline: .02em;
+  }
+  .gem-o svg { display: block; width: 100%; height: 100%; }
+  .gem-o .glint {
+    position: absolute; top: -.14em; right: -.16em; width: .26em; height: .26em;
+    visibility: hidden; pointer-events: none;
+  }
+  .hero .lede {
+    margin: 22px auto 0; max-width: 34rem;
+    font-size: clamp(1.04rem, 1.9vw, 1.2rem); color: var(--graphite);
+  }
+  .ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+  .hero .cmd { margin-top: 18px; }
+  .fine { margin-top: 18px; font-size: .84rem; color: var(--faint); text-wrap: balance; }
+
+  .works {
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+    gap: 10px 30px; margin-top: 44px; padding-top: 28px; border-top: 1px solid var(--line);
+  }
+  .works span { font-size: .8rem; color: var(--faint); }
+  .works b { font-family: var(--font-display); font-weight: 600; font-size: 1.02rem; color: var(--faint); letter-spacing: -0.01em; }
+
+  /* ---- How it works -------------------------------------------------- */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 3vw, 40px); margin-top: 52px; }
+  .step .ill { height: 64px; display: flex; align-items: center; gap: 6px; }
+  .step .num { font: 600 .74rem/1 var(--font-mono); color: var(--sheen); margin-top: 22px; display: block; }
+  .step h3 { margin-top: 10px; }
+  .step p { margin-top: 10px; color: var(--graphite); }
+  .mini-notch {
+    width: 150px; height: 56px; background: var(--ink); border-radius: 0 0 16px 16px; position: relative;
+    overflow: hidden;              /* clips tiles as they drop out of it */
+  }
+  .mini-notch i {
+    position: absolute; bottom: 9px; width: 30px; height: 30px; border-radius: 7px; background: var(--panel-2);
+  }
+  .mini-notch i:nth-child(1) { left: 11px; background: #40826D; }
+  .mini-notch i:nth-child(2) { left: 46px; }
+  .mini-notch i:nth-child(3) { left: 81px; background: #FF5733; }
+  .mini-notch i:nth-child(4) { left: 116px; width: 23px; border-radius: 7px 3px 3px 7px; }
+
+  /* ---- Colour namer -------------------------------------------------- */
+  .namer {
+    display: grid; grid-template-columns: .95fr 1.05fr; gap: 40px clamp(28px, 5vw, 64px); align-items: center;
+  }
+  /* The title gets the whole row, so it can stay on one line. */
+  .namer .head { grid-column: 1 / -1; }
+  .namer-copy { color: var(--graphite); font-size: 1.06rem; max-width: 30rem; }
+  .tool { position: relative; background: var(--mist); border-radius: 26px; padding: 22px; }
+  .tool .swatch {
+    height: 196px; border-radius: 18px; padding: 20px 22px;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    background: #40826D; color: #fff; transition: background-color .25s ease, color .25s ease;
+  }
+  .tool .swatch .sw-name {
+    font: var(--display-weight) clamp(1.7rem, 3.6vw, 2.35rem)/1 var(--font-display); letter-spacing: var(--display-track);
+  }
+  .tool .swatch .sw-hex { font: 500 .9rem/1 var(--font-mono); margin-top: 10px; opacity: .8; }
+  .tool label { display: block; margin-top: 18px; font-size: .8rem; font-weight: 600; color: var(--graphite); }
+  .tool input {
+    width: 100%; margin-top: 8px; padding: 13px 15px; border-radius: 12px;
+    border: 1.5px solid var(--mist-2); background: var(--paper); color: var(--ink);
+    font: 500 1rem/1 var(--font-mono);
+  }
+  .tool input:focus { outline: none; border-color: var(--sheen); }
+  .tool input[aria-invalid="true"] { border-color: #D24A3A; }
+  .hint { margin-top: 8px; font-size: .8rem; color: var(--faint); min-height: 1.2em; }
+  .presets { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+  .presets button {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 34px;
+    padding: 7px 11px; border-radius: 99px; border: 1px solid var(--mist-2); background: var(--paper);
+    font: 500 .78rem/1 var(--font-mono); color: var(--ink); cursor: pointer;
+  }
+  .presets button:hover { border-color: var(--ink); }
+  .presets i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .tool .sticker { position: absolute; top: -16px; right: 18px; transform: rotate(3.5deg); }
+
+  /* ---- Tricks -------------------------------------------------------- */
+  .ocr {
+    margin-top: 52px; background: var(--ink); color: var(--panel-ink);
+    border-radius: 28px; padding: clamp(26px, 4vw, 48px);
+    display: grid; grid-template-columns: 1fr 1fr; gap: clamp(26px, 4vw, 52px); align-items: center;
+  }
+  .ocr .eyebrow { color: var(--sheen-lit); }
+  .ocr h3 { font-size: clamp(1.45rem, 3.2vw, 2.2rem); margin-top: 14px; line-height: 1; }
+  .ocr p:not(.eyebrow) { margin-top: 14px; color: #A2AEAB; max-width: 26rem; }
+  .ocr-mock { position: relative; margin-top: 64px; }
+  .ocr-mock .peek { position: absolute; bottom: 100%; right: 18px; width: 108px; margin-bottom: -2px; }
+  .ocr-mock .field {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--panel-2); border-radius: 99px; padding: 10px 14px; font-size: .9rem;
+  }
+  .ocr-mock .field b { color: var(--panel-ink); font-weight: 500; }
+  .ocr-mock .field b.typing::after {
+    content: ""; display: inline-block; width: 2px; height: 1.05em; margin-left: 2px;
+    vertical-align: -.18em; background: var(--sheen-lit);
+  }
+  .ocr-mock .field span { margin-left: auto; font-size: .72rem; color: var(--panel-mute); }
+  .ocr-mock .shot {
+    position: relative; overflow: hidden;
+    margin-top: 10px; background: #F4F6F6; color: #1B2120; border-radius: 14px;
+    padding: 18px 20px; font-size: .88rem; line-height: 1.55;
+  }
+  /* The band that sweeps the screenshot while it is being read. */
+  .ocr-mock .scan {
+    position: absolute; left: 0; right: 0; top: 0; height: 30px; visibility: hidden; pointer-events: none;
+    background: linear-gradient(rgba(46,211,183,0), rgba(46,211,183,.26));
+    border-bottom: 2px solid var(--sheen-lit);
+  }
+  .ocr-mock .shot .bar { display: flex; gap: 5px; margin-bottom: 12px; }
+  .ocr-mock .shot .bar i { width: 9px; height: 9px; border-radius: 50%; background: #D5DCDA; }
+  /* A gradient rather than a flat fill, so the highlight can sweep across. */
+  .ocr-mock mark {
+    background: linear-gradient(var(--butter), var(--butter)) no-repeat 0 0 / 100% 100%;
+    color: inherit; border-radius: 3px; padding: 0 3px;
+  }
+  .ocr-mock .file { color: #B03A2E; font-family: var(--font-mono); font-size: .76rem; }
+
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 16px; }
+  .card { background: var(--mist); border-radius: 24px; padding: 22px; }
+  .card .stage {
+    height: 176px; border-radius: 16px; background: var(--paper); position: relative;
+    overflow: hidden; display: grid; place-items: center;
+  }
+  .card h3 { margin-top: 20px; }
+  .card p { margin-top: 8px; color: var(--graphite); font-size: .96rem; }
+
+  /* Outranks .card .stage, whose background shorthand would otherwise reset
+     the checkerboard to plain white. */
+  .card .stage.checker {
+    background-color: #fff;
+    background-image:
+      linear-gradient(45deg, #E9EEED 25%, transparent 25%), linear-gradient(-45deg, #E9EEED 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #E9EEED 75%), linear-gradient(-45deg, transparent 75%, #E9EEED 75%);
+    background-size: 18px 18px; background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+  }
+  .checker img { position: relative; z-index: 1; width: 116px; justify-self: end; margin-right: 16%; }
+  /* The "photo" behind the bird: shown only while the demo removes it. */
+  .plate {
+    position: absolute; inset: 0; visibility: hidden;
+    background: linear-gradient(135deg, #CFE8E2, #F6E6B4);
+  }
+  .ctxmenu {
+    z-index: 2;
+    position: absolute; top: 14px; left: 14px; background: var(--paper); border-radius: 10px;
+    box-shadow: var(--shadow-1); padding: 5px; font-size: .74rem; width: 156px;
+  }
+  .ctxmenu div { padding: 6px 9px; border-radius: 6px; color: var(--graphite); }
+  .ctxmenu .on { background: var(--sheen); color: #fff; font-weight: 600; }
+
+  .mood { display: flex; flex-wrap: wrap; gap: 6px; width: 76%; }
+  .mood i { flex-grow: var(--w); flex-basis: calc(var(--w) * 48px); height: 58px; border-radius: 7px; }
+
+  .qp { display: grid; gap: 7px; width: 78%; }
+  .qp div { display: flex; align-items: center; gap: 9px; font-size: .8rem; color: var(--graphite); }
+  .qp div span { margin-left: auto; font-family: var(--font-mono); font-size: .72rem; color: var(--faint); }
+  .qp kbd { min-width: 26px; height: 26px; font-size: .74rem; }
+
+  .nest { display: flex; align-items: flex-end; gap: 14px; }
+  .nest img { width: 132px; }
+  .boards { display: grid; gap: 7px; margin-bottom: 18px; }
+  .boards span {
+    font-size: .76rem; font-weight: 600; padding: 6px 11px; border-radius: 99px;
+    background: var(--mist); display: inline-flex; gap: 6px; align-items: center; width: max-content;
+  }
+  .boards span b { font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+  /* ---- Standards ----------------------------------------------------- */
+  .standards { display: grid; grid-template-columns: .7fr 1.3fr; gap: clamp(28px, 5vw, 64px); align-items: center; }
+  .standards .sleep { width: min(260px, 70%); margin-inline: auto; display: block; transform-origin: 50% 100%; }
+  .rules { list-style: none; padding: 0; margin: 30px 0 0; display: grid; gap: 18px; }
+  .rules li { display: grid; grid-template-columns: 22px 1fr; gap: 12px; color: var(--graphite); }
+  .rules li b { color: var(--ink); font-weight: 600; }
+  .rules svg { margin-top: 3px; }
+
+  /* ---- Price --------------------------------------------------------- */
+  .plans {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto);
+    gap: 0 24px; max-width: 904px; margin: 48px auto 0;
+  }
+  /* The two share their rows, so the buttons stay level however the lists wrap. */
+  .price-card {
+    grid-row: span 4; display: grid; grid-template-rows: subgrid; align-content: start; padding: 32px;
+    border-radius: 28px; background: var(--paper);
+    box-shadow: 0 0 0 1px var(--line), var(--shadow-2);
+  }
+  .amount { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+  .amount b { font: var(--display-weight) 4rem/1 var(--font-display); letter-spacing: var(--display-track); font-variant-numeric: tabular-nums; }
+  .amount span { color: var(--graphite); font-weight: 500; }
+  .amount .was { font: 600 1.7rem/1 var(--font-display); color: var(--faint); text-decoration-thickness: 2px; }
+  .price-card ul { list-style: none; padding: 0; margin: 24px 0 28px; display: grid; align-content: start; gap: 11px; }
+  .price-card li { display: grid; grid-template-columns: 20px 1fr; gap: 10px; font-size: .95rem; }
+  .price-card li .pg { margin-top: 1px; }
+  .price-card .btn { width: 100%; justify-content: center; }
+  .price-card .fine { text-align: center; }
+  .price-card .fine + .fine { margin-top: 8px; }
+  .tease a { color: var(--sheen); }
+  .deal { color: var(--ink); font-weight: 500; }
+  .deal svg { width: 15px; height: 15px; margin-right: 6px; vertical-align: -.2em; }
+
+  /* The three steps macOS asks for, for as long as Apple has not checked the download. */
+  .opening {
+    max-width: 904px; margin: 40px auto 0; padding: 28px 32px 30px; border-radius: 28px; background: var(--mist);
+    scroll-margin-top: 24px;
+  }
+  .opening ol { list-style: none; counter-reset: step; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 28px; }
+  .opening li { counter-increment: step; color: var(--graphite); font-size: .95rem; }
+  .opening li::before {
+    content: counter(step); display: block; margin-bottom: 2px; color: var(--sheen);
+    font: var(--display-weight) 1.24rem/1.3 var(--font-display);
+  }
+  .opening li b, .brew b { font-weight: 600; color: var(--ink); }
+  .brew { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--line); }
+  .brew p { color: var(--graphite); font-size: .95rem; text-wrap: pretty; }
+  .brew .cmd { margin-top: 14px; background: var(--paper); }
+  .brew .cmd button { background: var(--mist); }
+
+  /* ---- FAQ ----------------------------------------------------------- */
+  .faq { max-width: 760px; margin: 44px auto 0; border-top: 1px solid var(--line); }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq summary {
+    list-style: none; cursor: pointer; padding: 20px 4px;
+    display: flex; justify-content: space-between; gap: 20px;
+    font-family: var(--font-display); font-weight: 600; font-size: 1.12rem; letter-spacing: -0.01em;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; font-weight: 600; color: var(--sheen); flex: none; transition: transform .2s ease; }
+  .faq details[open] summary::after { transform: rotate(45deg); }
+  /* Closing animates before [open] is removed; turn the + back straight away. */
+  .faq details.closing summary::after { transform: none; }
+  .faq .ans { overflow: hidden; }
+  .faq details p { padding: 0 4px 22px; color: var(--graphite); max-width: 40rem; }
+
+  /* ---- Close --------------------------------------------------------- */
+  .close { text-align: center; }
+  .close .icon { width: 96px; height: 96px; border-radius: 22px; display: block; margin-inline: auto; }
+  .close h2 { margin-top: 26px; }
+  .close p { margin-top: 14px; color: var(--graphite); }
+
+  /* ---- Footer: the hoard ---------------------------------------------- */
+  .foot {
+    position: relative; overflow: hidden;
+    margin: clamp(24px, 4vw, 40px) 12px 12px; border-radius: 32px; background: var(--mist);
+  }
+  .foot-in { max-width: 1080px; margin-inline: auto; padding: clamp(44px, 6vw, 76px) 20px 0; }
+  .hoard-head h2 { margin-top: 14px; }
+  .hoard-lede { margin-top: 14px; font-size: 1.06rem; color: var(--graphite); }
+  .hoard-lede b { color: var(--ink); font-weight: 600; }
+  .hoard { display: grid; grid-template-columns: 1.2fr .8fr; gap: clamp(24px, 4vw, 56px); align-items: center; margin-top: 30px; }
+  /* The rhyme is the progress bar: a line lights up for each thing found. */
+  .rhyme { max-width: 38rem; font-size: 1.04rem; line-height: 1.7; color: var(--graphite); }
+  .rhyme span { transition: color .4s ease; }
+  .rhyme span.lit { color: var(--ink); }
+  .rhyme span.now { background: linear-gradient(transparent 58%, var(--butter) 58%); }
+  .slots {
+    list-style: none; margin: 28px 0 0; padding: 0; max-width: 540px;
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px;
+  }
+  .slot {
+    display: grid; place-items: center; width: 100%; aspect-ratio: 1; min-height: 44px; padding: 0;
+    border-radius: 16px; border: 1.5px dashed #C3CECB; background: var(--paper); cursor: pointer;
+  }
+  /* Unfound, each slot shows only the silhouette of what belongs in it. */
+  .slot svg { width: 60%; height: auto; filter: brightness(0); opacity: .1; transition: filter .3s ease, opacity .3s ease; }
+  .slot:hover, .slot:focus-visible { border-color: var(--sheen); }
+  .slot.got { border: 1.5px solid transparent; box-shadow: 0 0 0 1px var(--line), 0 12px 22px -16px rgba(11,15,14,.45); }
+  .slot.got svg { filter: none; opacity: 1; }
+  .hoard-note { margin-top: 14px; min-height: 1.5em; font-size: .9rem; color: var(--graphite); }
+  .hoard-count {
+    margin-top: 4px; font: 600 .74rem/1.4 var(--font-mono);
+    letter-spacing: .08em; text-transform: uppercase; color: var(--sheen);
+  }
+  .secret {
+    margin-top: 18px; max-width: 38rem; padding: 16px 18px; border-radius: 16px;
+    background: var(--paper); box-shadow: 0 0 0 1px var(--line);
+  }
+  .secret b { display: block; font-weight: 600; }
+  .secret p { margin-top: 6px; color: var(--graphite); }
+  .secret .btn { margin-top: 14px; padding: 12px 18px; font-size: .9rem; }
+  .secret .aside { margin-top: 12px; font-size: .86rem; color: var(--faint); }
+  .hoard-reset {
+    margin-top: 10px; min-height: 44px; padding: 0 2px; border: 0; background: none; cursor: pointer;
+    font: 500 .84rem/1 var(--font-body); color: var(--graphite); text-decoration: underline; text-underline-offset: 3px;
+  }
+  .hoard-reset:hover { color: var(--ink); }
+  /* Found things pile up on the nest from the Tricks section. */
+  .hoard-nest { position: relative; width: min(100%, 380px); justify-self: center; }
+  .hoard-nest img { display: block; width: 100%; height: auto; }
+  .pile {
+    position: absolute; left: var(--px); top: var(--py); width: 13%;
+    translate: -50% -50%; rotate: var(--pr); visibility: hidden;
+  }
+  .pile.got { visibility: visible; }
+  .pile svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 3px 2px rgba(70,45,20,.35)); }
+  .foot-row {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 28px;
+    margin-top: clamp(40px, 6vw, 64px); padding-top: 22px; border-top: 1px solid var(--line);
+    font-size: .86rem; color: var(--faint);
+  }
+  .foot-row nav { display: flex; gap: 20px; flex-wrap: wrap; }
+  .foot-row a { text-decoration: none; }
+  .foot-row a:hover { color: var(--ink); }
+  /* A wordmark that runs off the bottom edge, its i dotted with the gem. */
+  .wordmark {
+    margin: 18px 0 -.2em; text-align: center; white-space: nowrap; user-select: none; -webkit-user-select: none;
+    font: var(--display-weight) clamp(5rem, 23vw, 18.5rem)/.9 var(--font-display);
+    letter-spacing: -.05em; color: #DAE2E0;
+  }
+  .wordmark span { display: inline-block; }
+  .wm-i { position: relative; }
+  .wm-gem { position: absolute; left: 50%; top: -.05em; width: .24em; height: auto; translate: -50% 0; cursor: pointer; }
+
+  /* ---- Things the hoard puts on screen -------------------------------- */
+  .hoard-pill {
+    position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 30;
+    display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px 0 12px;
+    border-radius: 99px; background: var(--ink); color: var(--paper); text-decoration: none;
+    font: 600 .9rem/1 var(--font-body); font-variant-numeric: tabular-nums; box-shadow: var(--shadow-1);
+  }
+  .hoard-pill svg { width: 22px; height: 22px; }
+  .hoard-pill .of { opacity: .55; margin-left: -4px; }
+  .fx { position: fixed; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; }
+  .fx > * { position: absolute; left: 0; top: 0; }
+  .fx svg { display: block; width: 100%; height: 100%; }
+  .fx-spark { width: 14px; height: 14px; }
+  .fx-t { width: 46px; height: 46px; }
+  .fx-coin { width: 30px; height: 30px; }
+  .fx-clip {
+    max-width: 190px; padding: 8px 11px; border-radius: 10px; background: var(--ink); color: var(--panel-ink);
+    font: 500 .72rem/1.3 var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: var(--shadow-1);
+  }
+
+  /* Centred with auto margins, not a translate, so transform is free to animate. */
+  .toast {
+    position: fixed; left: 16px; right: 16px; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); z-index: 20;
+    width: max-content; max-width: calc(100% - 32px); margin-inline: auto;
+    display: flex; align-items: center; gap: 10px;
+    background: var(--ink); color: var(--panel-ink); padding: 11px 16px; border-radius: 99px;
+    font-size: .88rem; font-weight: 500; box-shadow: 0 14px 30px -14px rgba(11,15,14,.6);
+  }
+  .toast i { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+
+  /* ---- Narrow -------------------------------------------------------- */
+  @media (max-width: 1280px) {
+    .notch-note { display: none; }
+    .menubar nav a:not(.brand) { display: none; }
+  }
+  @media (max-width: 840px) {
+    .hoard { grid-template-columns: 1fr; }
+    .hoard-nest { width: min(100%, 320px); }
+    .notch-wrap { margin-top: 0; }
+    .steps, .namer, .ocr, .standards, .opening ol { grid-template-columns: 1fr; }
+    .plans { grid-template-columns: minmax(0, 440px); grid-template-rows: none; justify-content: center; row-gap: 20px; }
+    .price-card { grid-row: auto; grid-template-rows: none; }
+    .opening { max-width: 440px; }
+    .opening li { display: grid; grid-template-columns: 24px minmax(0, 1fr); }
+    .opening li::before { grid-row: 1; margin: 0; line-height: 1.25; }
+    .opening li span { grid-column: 2; }
+    .cards { grid-template-columns: 1fr; }
+    .standards .sleep { width: min(220px, 60%); }
+  }
+  @media (max-width: 560px) {
+    h3 { font-size: 1.1rem; }   /* card titles stay on one line on a phone */
+    .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .foot { margin-inline: 8px; border-radius: 26px; }
+    .notch { padding-inline: 10px; }
+    .presets button { min-height: 44px; }
+    .mb-cta { padding: 8px 14px; }
+    .p-card { width: 96px; height: 96px; }
+    .perch { width: 96px; right: 14px; }
+    .dropped { right: 100px; }
+    .p-foot span.opt { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .notch, .perch { animation: none; }
+    .btn, .cmd button, .tool .swatch, .faq summary::after, .rhyme span, .slot svg { transition: none; }
+  }
+
+  /* A start state -- a sticker mid-slap, a card mid-rise -- can reach past the
+     screen edge. Phones size the page to fit it, zooming everything out, and
+     ignore body's overflow when they do, so clip it here. (hidden is the
+     fallback for Safari before 16, which lacks clip.) */
+  #top, main { overflow-x: hidden; overflow-x: clip; }
+  @media (max-width: 1099px) { .loot { display: none; } }
+  /* Phones and tablets have no Terminal. No Mac has a touch screen, or one this small. */
+  @media (max-width: 640px), (pointer: coarse) { .hero .cmd, .brew { display: none; } }
+
+  /* ---- Motion hold ------------------------------------------------------ */
+  /* Set in <head>, cleared the moment the motion script has placed the first
+     frame of the entrance (or after 2.5s, whatever happens). */
+  .m-hold .notch, .m-hold .perch, .m-hold .notch-note, .m-hold .hero, .m-hold main, .m-hold .foot, .m-hold .loot, .m-hold .dropped { visibility: hidden; }
+</style>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- The hoard's artwork, drawn to match the gem in the mascot's beak: flat
+     facets, a white glint. The diamond takes its colours from --g1..--g4, so
+     the same shape comes in teal, violet, gold or any colour you paste. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="t-feather-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2ED3B7"/><stop offset=".55" stop-color="#3F7BEF"/><stop offset="1" stop-color="#6553F0"/>
+    </linearGradient>
+    <symbol id="t-diamond" viewBox="0 0 48 48">
+      <path style="fill:var(--g2,#2ED3B7)" d="M15 10h18l10 8H5z"/>
+      <path style="fill:var(--g1,#A6F4E6)" d="M15 10h18l4 8H11z"/>
+      <path style="fill:var(--g3,#139C86)" d="M33 10l10 8h-6z"/>
+      <path style="fill:var(--g2,#2ED3B7)" d="M5 18h38L24 42z"/>
+      <path style="fill:var(--g4,#63E3CD)" d="M11 18h13v24z"/>
+      <path style="fill:var(--g3,#139C86)" d="M37 18h6L24 42z"/>
+      <path fill="#fff" d="M19.5 11.2c.3 1.9 1.6 3.2 3.5 3.5-1.9.3-3.2 1.6-3.5 3.5-.3-1.9-1.6-3.2-3.5-3.5 1.9-.3 3.2-1.6 3.5-3.5z"/>
+    </symbol>
+    <symbol id="t-clip" viewBox="0 0 48 48">
+      <g transform="translate(24 24) rotate(28) scale(.9) translate(-24 -24)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 17v16a3.5 3.5 0 0 0 7 0V13a6.5 6.5 0 0 0-13 0v21a9.5 9.5 0 0 0 19 0V18" stroke="#97A3A0" stroke-width="3.8"/>
+        <path d="M15 30V13a6.5 6.5 0 0 1 6-6.5" stroke="#E4EAE8" stroke-width="1.4"/>
+      </g>
+    </symbol>
+    <symbol id="t-ring" viewBox="0 0 48 48">
+      <circle cx="24" cy="30.5" r="11" fill="none" stroke="#8C9895" stroke-width="4.6"/>
+      <circle cx="24" cy="30.5" r="11" fill="none" stroke="#E4EAE8" stroke-width="1.8" stroke-dasharray="16 53" stroke-dashoffset="-40" stroke-linecap="round"/>
+      <path d="M19.5 19.2h9l-1.6 2.8h-5.8z" fill="#8C9895"/>
+      <path d="M17.5 11h13l3.6 4.6L24 25l-10.1-9.4z" fill="#7C6BFF"/>
+      <path d="M17.5 11h13l2 4.6H15.5z" fill="#BDB3FF"/>
+      <path d="M24 15.6h10.1L24 25z" fill="#5241D9"/>
+      <path fill="#fff" d="M21 11.8c.2 1.1.9 1.8 2 2-1.1.2-1.8.9-2 2-.2-1.1-.9-1.8-2-2 1.1-.2 1.8-.9 2-2z"/>
+    </symbol>
+    <symbol id="t-key" viewBox="0 0 48 48">
+      <g transform="rotate(-38 24 24)">
+        <circle cx="13" cy="24" r="6.4" fill="none" stroke="#E2B243" stroke-width="4.6"/>
+        <rect x="18.4" y="21.8" width="23" height="4.4" rx="2.2" fill="#E2B243"/>
+        <rect x="33" y="25" width="3.6" height="6.6" rx="1" fill="#C4922A"/>
+        <rect x="38" y="25" width="3.2" height="5" rx="1" fill="#C4922A"/>
+        <path d="M9.4 20.6a5.2 5.2 0 0 1 4-1.9" stroke="#FFE39A" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+      </g>
+    </symbol>
+    <symbol id="t-coin" viewBox="0 0 48 48">
+      <circle cx="24.6" cy="24.6" r="17" fill="#C9921F"/>
+      <circle cx="23.6" cy="23.6" r="16.4" fill="#F6C744"/>
+      <circle cx="23.6" cy="23.6" r="12" fill="none" stroke="#DDA32A" stroke-width="1.8"/>
+      <path d="M19 19.2h9.2l2.4 3.2-7 8.2-7-8.2z" fill="#DDA32A"/>
+      <path d="M12.2 17.4a13 13 0 0 1 8-6.6" stroke="#FFEFB0" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+    </symbol>
+    <symbol id="t-crown" viewBox="0 0 48 32">
+      <path d="M4 26L6 7l9.5 9.5L24 3l8.5 13.5L42 7l2 19z" fill="#F6C744"/>
+      <path d="M24 3l8.5 13.5L42 7l2 19H24z" fill="#E4AE2F"/>
+      <rect x="3" y="24" width="42" height="6.4" rx="2.2" fill="#C9921F"/>
+      <path d="M20.6 25.2h6.8l1.4 2-4.8 3.2-4.8-3.2z" fill="#2ED3B7"/>
+      <circle cx="11" cy="27.2" r="1.7" fill="#7C6BFF"/><circle cx="37" cy="27.2" r="1.7" fill="#7C6BFF"/>
+      <circle cx="6" cy="7" r="2.3" fill="#FFE27A"/><circle cx="24" cy="3.3" r="2.5" fill="#FFE27A"/><circle cx="42" cy="7" r="2.3" fill="#FFE27A"/>
+    </symbol>
+    <symbol id="t-feather" viewBox="0 0 24 48">
+      <path d="M12 2c7 7 9 22 1 40-8-15-8-31-1-40z" fill="url(#t-feather-fill)"/>
+      <path d="M12 2c2.4 2.6 4.4 7 5.4 12-2.8-2.6-5.2-3.6-6.4-3.6z" fill="#fff" opacity=".4"/>
+      <path d="M12.2 4c.5 13 .7 26 .9 42" stroke="#0B0F0E" stroke-width="1.1" stroke-linecap="round" fill="none" opacity=".5"/>
+    </symbol>
+    <symbol id="t-spark" viewBox="0 0 20 20">
+      <path style="fill:currentColor" d="M10 0c.7 5.3 4.4 9 10 10-5.6 1-9.3 4.7-10 10-.7-5.3-4.4-9-10-10 5.6-1 9.3-4.7 10-10z"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ============================================================ hero -->
+<div id="top">
+  <!-- Loot: a few shiny things the bird has left lying around the hero. -->
+  <div class="loot" aria-hidden="true">
+    <span class="lg" style="--x:5.5%;--y:46%;--s:36px;--r:-14deg"><svg viewBox="0 0 48 48"><use href="#t-diamond"/></svg></span>
+    <span class="lg gem-violet" style="--x:90.5%;--y:40%;--s:26px;--r:16deg"><svg viewBox="0 0 48 48"><use href="#t-diamond"/></svg></span>
+    <span class="lg" style="--x:11%;--y:77%;--s:24px;--r:10deg"><svg viewBox="0 0 48 48"><use href="#t-coin"/></svg></span>
+    <span class="lg gem-gold" style="--x:85.5%;--y:73%;--s:32px;--r:-8deg"><svg viewBox="0 0 48 48"><use href="#t-diamond"/></svg></span>
+    <span class="lg lg-spark" style="--x:16%;--y:33%;--s:15px;color:#F6C744"><svg viewBox="0 0 20 20"><use href="#t-spark"/></svg></span>
+    <span class="lg lg-spark" style="--x:81%;--y:26%;--s:12px;color:#2ED3B7"><svg viewBox="0 0 20 20"><use href="#t-spark"/></svg></span>
+  </div>
+
+  <header class="menubar">
+    <nav aria-label="Primary">
+      <a class="brand" href="#top"><img src="icon.png" alt="" width="18" height="18">Magpie</a>
+      <a href="#tricks">Tricks</a>
+      <a href="#price">Price</a>
+      <a href="#faq">Questions</a>
+    </nav>
+    <a class="mb-cta" href="Magpie-1.0.dmg" download data-download>Download</a>
+  </header>
+
+  <div class="notch-wrap">
+    <div class="notch" aria-label="The Magpie panel, open beneath the notch" role="img">
+      <span class="cam"></span>
+      <div class="p-search">
+        <div class="p-field">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l3.4 3.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          Search
+        </div>
+        <span class="p-dot"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4.2l1.4 1.6H14v6.4H2z" fill="#8A9794"/></svg></span>
+        <span class="p-dot"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.4" fill="none" stroke="#8A9794" stroke-width="1.8"/><circle cx="8" cy="8" r="5.6" fill="none" stroke="#8A9794" stroke-width="1.6" stroke-dasharray="2.2 1.8"/></svg></span>
+        <span class="p-dot"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="#8A9794" stroke-width="2" stroke-linecap="round"/></svg></span>
+      </div>
+      <div class="p-pills">
+        <span class="p-pill on">All <b>474</b></span>
+        <span class="p-pill">Text <b>220</b></span>
+        <span class="p-pill">Images <b>123</b></span>
+        <span class="p-pill">Links <b>84</b></span>
+        <span class="p-pill">Code <b>31</b></span>
+        <span class="p-pill">Colours <b>16</b></span>
+      </div>
+      <div class="p-strip">
+        <div class="p-card sel">
+          <span class="n">1</span>
+          <div class="body mono">SELECT id, name<br>FROM users<br>WHERE active = 1<br>ORDER BY created;</div>
+          <div class="meta"><span>just now</span><span class="chip">Code</span></div>
+        </div>
+        <div class="p-card colour" style="background:#40826D">
+          <span class="n">2</span>
+          <div class="body"><span class="nm">Viridian</span>#40826D</div>
+          <div class="meta"><span>2m</span><span class="chip">Colour</span></div>
+        </div>
+        <div class="p-card shot">
+          <span class="n">3</span>
+          <div class="body"><b>Fatal error:</b> unexpectedly found nil while unwrapping an Optional value</div>
+          <span class="ocr-chip">Text</span>
+          <div class="meta"><span>9m</span><span class="chip">Image</span></div>
+        </div>
+        <div class="p-card colour" style="background:#FF5733">
+          <span class="n">4</span>
+          <div class="body"><span class="nm">Tomato</span>#FF5733</div>
+          <div class="meta"><span>14m</span><span class="chip">Colour</span></div>
+        </div>
+        <div class="p-card">
+          <span class="n">5</span>
+          <div class="body"><b style="color:#fff">figma.com</b><br>design/albzD8iJSy&hellip;</div>
+          <div class="meta"><span>1h</span><span class="chip">Link</span></div>
+        </div>
+      </div>
+      <div class="p-foot">
+        <span><kbd>&#9166;</kbd>paste</span>
+        <span><kbd>&#8984;&#8963;1&ndash;0</kbd>quick paste</span>
+        <span class="opt"><kbd>&#8997;click</kbd>select</span>
+      </div>
+    </div>
+
+    <!-- A button, so the bird can be poked from a keyboard as well. -->
+    <button type="button" class="perch" id="perch" aria-label="Poke the magpie">
+      <span class="bird"><span class="face">
+        <img src="bird.png" alt="" width="480" height="507">
+        <img class="blink" id="blink" src="bird-blink.png" alt="" width="480" height="507">
+        <svg class="beak-glint" viewBox="0 0 20 20" aria-hidden="true"><use href="#t-spark"/></svg>
+        <svg class="crown" viewBox="0 0 48 32" aria-hidden="true"><use href="#t-crown"/></svg>
+      </span></span>
+      <span class="bubble" id="bubble" aria-hidden="true"></span>
+    </button>
+    <p class="sr-only" id="bubble-live" aria-live="polite"></p>
+    <!-- The tail feather it knocks loose on landing. It lies where it fell until picked up. -->
+    <button type="button" class="dropped" id="dropped" aria-label="Pick up the feather"><svg viewBox="0 0 24 48" aria-hidden="true"><use href="#t-feather"/></svg></button>
+
+    <span class="sticker notch-note">it drops out of your notch
+      <svg width="30" height="20" viewBox="0 0 30 20" fill="none" aria-hidden="true"><path d="M2 14c7 3 16 2 22-8" stroke="#0B0F0E" stroke-width="1.8" stroke-linecap="round"/><path d="M19 5l5.5 1 .5 5.6" stroke="#0B0F0E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+  </div>
+
+  <div class="wrap">
+    <section class="hero">
+      <p class="eyebrow">A clipboard manager that lives in your Mac&rsquo;s notch</p>
+      <h1>
+        <span class="l"><span class="li">Everything you c<span class="gem-o"><span class="sr-only">o</span><svg class="gem" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.5" fill="#1FB89E"/><path d="M20 1.5 33 7 38.5 20 33 33 20 38.5 7 33 1.5 20 7 7z" fill="#2ED3B7"/><path d="M20 9l8 3.3 3.3 7.7-3.3 7.7L20 31l-8-3.3L8.7 20 12 12.3z" fill="#7BE8D6"/><path d="M20 9v22M8.7 20h22.6M12 12.3l16 15.4M28 12.3 12 27.7" stroke="#1FB89E" stroke-width=".9" opacity=".55"/><path d="M13.5 14.5l4-3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg><svg class="glint" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0c.7 5.3 4.4 9 10 10-5.6 1-9.3 4.7-10 10-.7-5.3-4.4-9-10-10 5.6-1 9.3-4.7 10-10z" fill="#1FB89E"/></svg></span>py,</span></span>
+        <span class="l"><span class="li">hoarded.</span></span>
+      </h1>
+      <p class="lede">Your Mac forgets the last thing you copied the moment you copy another. Magpie keeps the latest 500 &mdash; sorted, searchable, and one flick from the notch.</p>
+      <div class="ctas">
+        <a class="btn" href="Magpie-1.0.dmg" download data-download>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5v8.5m0 0L4.8 6.8M8 10l3.2-3.2M2.5 12.5v1.5h11v-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download Magpie
+        </a>
+        <a class="btn ghost" href="#how">See how it works</a>
+      </div>
+      <div class="cmd" role="group" aria-label="Or install it with Homebrew">
+        <code>brew install --cask gkahadane123/tap/magpie-clipboard</code>
+        <button type="button" data-copy>Copy</button>
+      </div>
+      <p class="fine">Free &middot; macOS 14 or later &middot; Apple silicon &middot; No account, no cloud</p>
+
+      <div class="works" aria-label="Apps Magpie has caught clips from">
+        <span>Catches whatever you copy from</span>
+        <b>Figma</b><b>Photoshop</b><b>Chrome</b><b>Preview</b><b>PowerPoint</b><b>ChatGPT</b>
+      </div>
+    </section>
+  </div>
+</div>
+
+<main id="main">
+  <!-- ======================================================== how -->
+  <div class="wrap">
+    <section id="how">
+      <div class="head">
+        <p class="eyebrow">How it works</p>
+        <h2>There is nothing to learn. That&rsquo;s the point.</h2>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="ill"><kbd>&#8984;</kbd><kbd>C</kbd></div>
+          <span class="num">1</span>
+          <h3>Copy like you always do.</h3>
+          <p>Nothing to set up. Magpie watches the clipboard from the menu bar and quietly keeps what you copy, sorted by what it is.</p>
+        </div>
+        <div class="step">
+          <div class="ill"><div class="mini-notch"><i></i><i></i><i></i><i></i></div></div>
+          <span class="num">2</span>
+          <h3>Flick to the notch.</h3>
+          <p>Push the cursor to the top of your screen and the panel drops out of the notch with all of it. Or press <kbd style="height:22px;min-width:0;font-size:.7rem">&#8984;&#8679;V</kbd> from anywhere.</p>
+        </div>
+        <div class="step">
+          <div class="ill"><kbd>&#8984;</kbd><kbd>&#8963;</kbd><kbd>1</kbd></div>
+          <span class="num">3</span>
+          <h3>Paste without looking.</h3>
+          <p>Click a clip and it lands where you were typing. Or skip the panel: <b>&#8984;&#8963;1</b> pastes your last copy, <b>&#8984;&#8963;2</b> the one before, all the way back to ten.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ====================================================== namer -->
+  <div class="wrap">
+    <section id="namer" class="namer">
+      <div class="head">
+        <p class="eyebrow">Try the party trick</p>
+        <h2>Paste a colour. Get its name.</h2>
+      </div>
+      <p class="namer-copy">Magpie names every colour you copy by finding its nearest match the way your eye judges colour, not the way the numbers do &mdash; across 134 named swatches. This is the same algorithm and the same swatches, running right here. Nothing is sent anywhere.</p>
+
+      <div class="tool">
+        <span class="sticker">psst &mdash; paste one anywhere on this page</span>
+        <div class="swatch" id="swatch">
+          <span class="sw-name" id="sw-name">Viridian</span>
+          <span class="sw-hex" id="sw-hex">#40826D</span>
+        </div>
+        <!-- Announced here once per change, because the visible hex scrambles through
+             random characters on its way to the answer. -->
+        <p class="sr-only" id="sw-live" aria-live="polite"></p>
+        <label for="hex">Hex, rgb() or hsl()</label>
+        <input id="hex" name="hex" value="#40826D" autocomplete="off" spellcheck="false" inputmode="text" aria-describedby="hint">
+        <p class="hint" id="hint">Try your brand colour. It has a name, whether you knew it or not.</p>
+        <div class="presets" id="presets">
+          <button type="button" data-v="#FF5733"><i style="background:#FF5733"></i>#FF5733</button>
+          <button type="button" data-v="hsl(276, 62%, 55%)"><i style="background:hsl(276,62%,55%)"></i>hsl(276, 62%, 55%)</button>
+          <button type="button" data-v="#0B3D2E"><i style="background:#0B3D2E"></i>#0B3D2E</button>
+          <button type="button" data-v="rgb(255, 229, 138)"><i style="background:rgb(255,229,138)"></i>rgb(255, 229, 138)</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================================================== tricks -->
+  <div class="wrap">
+    <section id="tricks">
+      <div class="head">
+        <p class="eyebrow">Tricks</p>
+        <h2>Things a clipboard has no business doing.</h2>
+      </div>
+
+      <article class="ocr">
+        <div>
+          <p class="eyebrow">Yes, really</p>
+          <h3>It reads your screenshots.</h3>
+          <p>Every image you copy goes through text recognition on your Mac, and what it reads goes into search. &ldquo;That screenshot with the error in it&rdquo; stops being something you scroll for.</p>
+        </div>
+        <div class="ocr-mock">
+          <img class="peek" src="bird-peek.png" alt="The Magpie mascot peering down at the screenshot" width="400" height="317" loading="lazy" decoding="async">
+          <div class="field">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="#8A9794" stroke-width="1.8"/><path d="M11 11l3.4 3.4" stroke="#8A9794" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <b>unwrapping</b><span>found in a screenshot</span>
+          </div>
+          <div class="shot">
+            <span class="scan" aria-hidden="true"></span>
+            <div class="bar"><i></i><i></i><i></i></div>
+            <b>Fatal error:</b> unexpectedly found nil while <mark>unwrapping</mark> an Optional value<br>
+            <span class="file">ContentView.swift line 247</span>
+          </div>
+        </div>
+      </article>
+
+      <div class="cards">
+        <article class="card">
+          <div class="stage checker">
+            <span class="plate" aria-hidden="true"></span>
+            <div class="ctxmenu" aria-hidden="true"><div>Copy</div><div class="on">Remove Background</div><div>Extract Text</div></div>
+            <img src="bird.png" alt="The mascot, cut out onto a transparent background" width="480" height="507" loading="lazy" decoding="async">
+          </div>
+          <h3>Right-click. Background, gone.</h3>
+          <p>The subject gets cut out and a transparent PNG goes straight back onto your clipboard. No upload, no new tab, no waiting.</p>
+        </article>
+
+        <article class="card">
+          <div class="stage">
+            <div class="mood" aria-hidden="true">
+              <i style="--w:1.5;background:#40826D"></i><i style="--w:1;background:var(--butter)"></i><i style="--w:1.3;background:var(--shimmer)"></i>
+              <i style="--w:1;background:#FF5733"></i><i style="--w:1.7;background:var(--ink)"></i><i style="--w:1.1;background:#2ED3B7"></i>
+            </div>
+          </div>
+          <h3>A pile of images, one mood board.</h3>
+          <p>Pick a few images you&rsquo;ve copied and paste them as a single laid-out sheet &mdash; rows justified, gutters even, mixed shapes lined up.</p>
+        </article>
+
+        <article class="card">
+          <div class="stage">
+            <div class="qp" aria-hidden="true">
+              <div><kbd>&#8984;</kbd><kbd>&#8963;</kbd><kbd>1</kbd> your last copy<span>SELECT id&hellip;</span></div>
+              <div><kbd>&#8984;</kbd><kbd>&#8963;</kbd><kbd>2</kbd> the one before<span>#40826D</span></div>
+              <div><kbd>&#8984;</kbd><kbd>&#8963;</kbd><kbd>3</kbd> and before that<span>screenshot</span></div>
+            </div>
+          </div>
+          <h3>Your third-to-last copy, blind.</h3>
+          <p>Ten shortcuts drop any of your last ten clips straight into what you&rsquo;re doing. The panel never has to open.</p>
+        </article>
+
+        <article class="card">
+          <div class="stage">
+            <div class="nest">
+              <div class="boards" aria-hidden="true">
+                <span>Q4 deck refs <b>12</b></span>
+                <span>Brand colours <b>8</b></span>
+                <span>Error screenshots <b>5</b></span>
+              </div>
+              <img src="bird-nest.png" alt="The mascot beside an empty nest" width="400" height="290" loading="lazy" decoding="async">
+            </div>
+          </div>
+          <h3>A nest for the good stuff.</h3>
+          <p>Drop related clips into a board as you find them, so a week of research doesn&rsquo;t end up as fifty things you scroll past.</p>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================================================== standards -->
+  <div class="wrap">
+    <section id="standards" class="standards">
+      <img class="sleep" src="bird-sleep.png" alt="The Magpie mascot asleep, tucked in" width="640" height="582" loading="lazy" decoding="async">
+      <div>
+        <div class="head">
+          <p class="eyebrow">Privacy</p>
+          <h2>Even birds have standards.</h2>
+        </div>
+        <ul class="rules">
+          <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#E3F3F0"/><path d="M6 10.2l2.6 2.6L14 7.4" stroke="#0A7A68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><b>Passwords go nowhere.</b> Anything your password manager marks as private is dropped, and copies from 1Password, Bitwarden, KeePassXC and Keychain Access are never recorded at all.</span></li>
+          <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#E3F3F0"/><path d="M6 10.2l2.6 2.6L14 7.4" stroke="#0A7A68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><b>Keys and cards get hidden.</b> API keys, private keys, tokens and card numbers sit behind <i>Click to reveal</i> &mdash; and are kept out of search, so a hidden clip can&rsquo;t be found by what&rsquo;s in it.</span></li>
+          <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#E3F3F0"/><path d="M6 10.2l2.6 2.6L14 7.4" stroke="#0A7A68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><b>Order numbers are left alone.</b> It&rsquo;s tuned to ignore invoice IDs, commit hashes and branch names. Hiding your reference numbers would be worse than useless.</span></li>
+          <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#E3F3F0"/><path d="M6 10.2l2.6 2.6L14 7.4" stroke="#0A7A68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><b>It looks away when asked.</b> Pause capture from the menu bar, or tell it to ignore an app for good.</span></li>
+          <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#E3F3F0"/><path d="M6 10.2l2.6 2.6L14 7.4" stroke="#0A7A68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><b>Nothing leaves your Mac.</b> Your history is a database and a folder of images on your own disk. No account, no cloud, no network code in the app.</span></li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <!-- ====================================================== price -->
+  <div class="wrap">
+    <section id="price">
+      <div class="head center">
+        <p class="eyebrow">Price</p>
+        <h2>Free today. More is coming.</h2>
+        <p>The whole notch panel is free. A window for everything you keep comes later, and costs $10, once.</p>
+      </div>
+      <div class="plans">
+        <div class="price-card">
+          <div class="amount"><b>Free</b><span>and it stays free</span></div>
+          <ul>
+            <li><svg class="pg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>The whole notch panel: screenshot search, background removal, mood boards, boards</li>
+            <li><svg class="pg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>Your latest 500 clips, plus pins and boards</li>
+            <li><svg class="pg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>No account, no subscription</li>
+            <li><svg class="pg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>Works entirely offline</li>
+          </ul>
+          <a class="btn" href="Magpie-1.0.dmg" download data-download><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5v8.5m0 0L4.8 6.8M8 10l3.2-3.2M2.5 12.5v1.5h11v-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Download Magpie</a>
+          <div>
+            <p class="fine">macOS 14 or later &middot; Apple silicon</p>
+          </div>
+        </div>
+        <div class="price-card">
+          <div class="amount"><s class="was" id="price-was" hidden><span class="sr-only">Was </span>$10</s><b id="price-coin" data-price="10">$10</b><span>once, coming soon</span></div>
+          <ul>
+            <li><svg class="pg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>A window for everything you keep, sorted by day and by the app it came from</li>
+            <li><svg class="pg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>Every clip, however many you copy</li>
+            <li><svg class="pg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>A big preview, and text you can edit</li>
+            <li><svg class="pg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>One payment for all your Macs</li>
+          </ul>
+          <a class="btn ghost" href="ready/" data-ready>Tell me when it&rsquo;s ready</a>
+          <div>
+            <p class="fine">Nothing to pay yet. One e-mail, when it is out.</p>
+            <p class="fine tease" id="tease">Seven shiny things are hidden on this page. <a href="#hoard">Find them all</a> for $2&nbsp;off.</p>
+            <!-- Once all seven are found. The page behind the button knows it, too. -->
+            <p class="fine deal" id="deal" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg>You found all seven. $2&nbsp;off is kept with your address.</p>
+          </div>
+        </div>
+      </div>
+      <div class="opening" id="opening" tabindex="-1">
+        <h3>The first time you open it</h3>
+        <ol>
+          <li><span><b>macOS stops it.</b> Press Done, not Move to Bin.</span></li>
+          <li><span>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>, and scroll down to Security.</span></li>
+          <li><span>Press <b>Open Anyway</b>, within the hour, and enter your password.</span></li>
+        </ol>
+        <p class="fine">macOS does this with every app Apple hasn&rsquo;t checked, and Magpie is one of them so far. It&rsquo;s once for each version.</p>
+        <div class="brew">
+          <p><b>Have Homebrew?</b> Its command skips all three: it takes off the mark that makes macOS stop a download.</p>
+          <div class="cmd" role="group" aria-label="Install it with Homebrew">
+            <code>brew install --cask gkahadane123/tap/magpie-clipboard</code>
+            <button type="button" data-copy>Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ======================================================== faq -->
+  <div class="wrap">
+    <section id="faq">
+      <div class="head center">
+        <p class="eyebrow">Questions</p>
+        <h2>Asked, and answered.</h2>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>Which Macs does it run on?</summary>
+          <div class="ans"><p>Any Mac with Apple silicon running macOS 14 Sonoma or later.</p></div>
+        </details>
+        <details>
+          <summary>My Mac doesn&rsquo;t have a notch. Can I still use it?</summary>
+          <div class="ans"><p>Yes. On a display without a notch, Magpie hangs a notch-shaped tab from the top of the screen instead, and &#8984;&#8679;V opens the panel from anywhere.</p></div>
+        </details>
+        <details>
+          <summary>Does anything I copy leave my Mac?</summary>
+          <div class="ans"><p>No. Your history lives in a database and a folder of images under Application Support on your own disk. There&rsquo;s no account, no sync and no network code in the app. Its buttons for news, feedback and updates open a page in your browser, and the most they pass on is which Magpie and which macOS you have.</p></div>
+        </details>
+        <details>
+          <summary>Will it save my passwords?</summary>
+          <div class="ans"><p>No. Anything a password manager marks as private is dropped, and copies from 1Password, Bitwarden, KeePassXC and Keychain Access are never recorded. API keys, private keys, tokens and card numbers are hidden behind &ldquo;Click to reveal&rdquo; and kept out of search.</p></div>
+        </details>
+        <details>
+          <summary>Why does it ask for Accessibility permission?</summary>
+          <div class="ans"><p>Only so it can press &#8984;V for you when you click a clip. Without it, clicking still copies the clip and you press &#8984;V yourself. Everything else &mdash; capture, search, reading screenshots &mdash; works without it.</p></div>
+        </details>
+        <details>
+          <summary>Can I stop it watching certain apps?</summary>
+          <div class="ans"><p>Yes. Choose Ignore Current App from the menu bar, or manage the list in Settings. You can also pause capture entirely.</p></div>
+        </details>
+        <details>
+          <summary>How much does it remember?</summary>
+          <div class="ans"><p>Your latest 500 clips. After that, each new one pushes out the one you haven&rsquo;t used for longest, and Magpie tells you before the first one goes. Pinned clips and clips on a board always stay, and they don&rsquo;t count. Keeping every clip comes with the window, later.</p></div>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <!-- ====================================================== close -->
+  <div class="wrap">
+    <section class="close">
+      <img class="icon" src="icon.png" alt="The Magpie app icon" width="256" height="256" loading="lazy" decoding="async">
+      <h2>Go on. Let it have them.</h2>
+      <p>One flick from the notch, for the rest of your Mac&rsquo;s life.</p>
+      <div class="ctas"><a class="btn" href="Magpie-1.0.dmg" download data-download><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5v8.5m0 0L4.8 6.8M8 10l3.2-3.2M2.5 12.5v1.5h11v-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Download Magpie</a></div>
+    </section>
+  </div>
+</main>
+
+<!-- ===================================================== footer -->
+<!-- The hoard: seven shiny things are hidden around the page, and the magpie
+     rhyme is the progress bar. What each one is and how it's found is in
+     README.md, if you'd rather not find out the fun way. -->
+<footer class="foot" id="hoard">
+  <div class="foot-in">
+    <div class="hoard-head">
+      <p class="eyebrow">The hoard</p>
+      <h2>Seven shiny things are hidden on this page.</h2>
+      <p class="hoard-lede" id="hoard-lede">Find all seven, and the window will cost you $2 less.</p>
+    </div>
+    <div class="hoard">
+      <div class="hoard-copy">
+        <p class="rhyme" id="rhyme"><span>One for sorrow,</span> <span>two for joy,</span> <span>three for a girl,</span> <span>four for a boy,</span> <span>five for silver,</span> <span>six for gold,</span> <span>seven for a secret, never to be told.</span></p>
+        <ul class="slots" id="slots" aria-label="Shiny things">
+          <li><button type="button" class="slot" data-k="diamond"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg></button></li>
+          <li><button type="button" class="slot" data-k="clip"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-clip"/></svg></button></li>
+          <li><button type="button" class="slot" data-k="paint"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg></button></li>
+          <li><button type="button" class="slot" data-k="ring"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-ring"/></svg></button></li>
+          <li><button type="button" class="slot" data-k="key"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-key"/></svg></button></li>
+          <li><button type="button" class="slot" data-k="coin"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-coin"/></svg></button></li>
+          <li><button type="button" class="slot" data-k="feather"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-feather"/></svg></button></li>
+        </ul>
+        <p class="hoard-note" id="hoard-note" aria-hidden="true">Each slot has a hint.</p>
+        <p class="hoard-count" id="hoard-count" aria-live="polite">None found yet.</p>
+        <div class="secret" id="secret" hidden>
+          <b>Seven for a secret, never to be told &mdash; so keep this one to yourself.</b>
+          <p>It&rsquo;s $2&nbsp;off the window. Leave your address, and that is kept with it. The price above already knows.</p>
+          <a class="btn" href="ready/" data-ready>Tell me when it&rsquo;s ready</a>
+          <p class="aside">Also true: magpies are among the very few animals that recognise themselves in a mirror. This one has now seen itself in a crown.</p>
+        </div>
+        <button type="button" class="hoard-reset" id="hoard-reset" hidden>Put everything back</button>
+      </div>
+      <div class="hoard-nest" aria-hidden="true">
+        <img src="bird-nest.png" alt="" width="400" height="290" loading="lazy" decoding="async">
+        <span class="pile" data-k="key" style="--px:66%;--py:66%;--pr:14deg"><svg viewBox="0 0 48 48"><use href="#t-key"/></svg></span>
+        <span class="pile" data-k="clip" style="--px:83%;--py:58%;--pr:18deg"><svg viewBox="0 0 48 48"><use href="#t-clip"/></svg></span>
+        <span class="pile" data-k="diamond" style="--px:71%;--py:60%;--pr:-10deg"><svg viewBox="0 0 48 48"><use href="#t-diamond"/></svg></span>
+        <span class="pile" data-k="ring" style="--px:91%;--py:63%;--pr:-6deg"><svg viewBox="0 0 48 48"><use href="#t-ring"/></svg></span>
+        <span class="pile" data-k="paint" style="--px:78%;--py:66%;--pr:8deg"><svg viewBox="0 0 48 48"><use href="#t-diamond"/></svg></span>
+        <span class="pile" data-k="coin" style="--px:87%;--py:70%;--pr:-14deg"><svg viewBox="0 0 48 48"><use href="#t-coin"/></svg></span>
+        <span class="pile" data-k="feather" style="--px:74%;--py:71%;--pr:72deg"><svg viewBox="0 0 48 48"><use href="#t-feather"/></svg></span>
+      </div>
+    </div>
+    <div class="foot-row">
+      <span>Magpie &mdash; a clipboard that hoards.</span>
+      <nav aria-label="Footer">
+        <a href="#how">How it works</a><a href="#tricks">Tricks</a><a href="#price">Price</a><a href="#faq">Questions</a><a href="feedback/">Feedback</a>
+      </nav>
+      <span>For Macs with a notch, and the ones without.</span>
+    </div>
+  </div>
+  <div class="wordmark" id="wordmark" aria-hidden="true"><span>m</span><span>a</span><span>g</span><span>p</span><span class="wm-i">&#305;<svg class="wm-gem" viewBox="0 0 48 48"><use href="#t-diamond"/></svg></span><span>e</span></div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><i id="toast-dot"></i><span id="toast-text"></span></div>
+<a class="hoard-pill" id="hoard-pill" href="#hoard" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#t-diamond"/></svg><b id="hoard-n">0</b><span class="of" aria-hidden="true">/7</span></a>
+<div class="fx" id="fx" aria-hidden="true"></div>
+
+<script>
+(function () {
+  // ---- The app's colour namer, ported line for line --------------------
+  // Same 134 swatches, same sRGB -> Lab conversion, same CIE76 nearest match,
+  // same qualifier when the best match is still far off.
+  var PALETTE = [["Black","#000000"],["Rich Black","#0B0B0F"],["Charcoal","#36454F"],["Onyx","#353839"],["Gunmetal","#2A3439"],["Jet","#343434"],["Dim Gray","#696969"],["Gray","#808080"],["Silver","#C0C0C0"],["Gainsboro","#DCDCDC"],["Whitesmoke","#F5F5F5"],["White","#FFFFFF"],["Ivory","#FFFFF0"],["Bone","#E3DAC9"],["Cream","#FFFDD0"],["Slate Gray","#708090"],["Ash","#B2BEB5"],["Pewter","#899499"],["Red","#FF0000"],["Crimson","#DC143C"],["Scarlet","#FF2400"],["Firebrick","#B22222"],["Maroon","#800000"],["Ruby","#E0115F"],["Cherry","#D2042D"],["Rose","#FF007F"],["Blush","#DE5D83"],["Salmon","#FA8072"],["Coral","#FF7F50"],["Tomato","#FF6347"],["Indian Red","#CD5C5C"],["Burgundy","#800020"],["Oxblood","#4A0000"],["Terracotta","#E2725B"],["Rust","#B7410E"],["Brick","#CB4154"],["Orange","#FFA500"],["Tangerine","#F28500"],["Amber","#FFBF00"],["Apricot","#FBCEB1"],["Peach","#FFE5B4"],["Papaya","#FFEFD5"],["Pumpkin","#FF7518"],["Burnt Orange","#CC5500"],["Ochre","#CC7722"],["Bronze","#CD7F32"],["Copper","#B87333"],["Sienna","#A0522D"],["Yellow","#FFFF00"],["Gold","#FFD700"],["Mustard","#FFDB58"],["Lemon","#FFF700"],["Butter","#FFFD74"],["Flax","#EEDC82"],["Khaki","#C3B091"],["Sand","#C2B280"],["Beige","#F5F5DC"],["Wheat","#F5DEB3"],["Tan","#D2B48C"],["Camel","#C19A6B"],["Brown","#A52A2A"],["Chocolate","#7B3F00"],["Coffee","#6F4E37"],["Espresso","#3B2F2F"],["Walnut","#5C5248"],["Taupe","#483C32"],["Chestnut","#954535"],["Mahogany","#C04000"],["Umber","#635147"],["Green","#008000"],["Lime","#00FF00"],["Chartreuse","#7FFF00"],["Forest Green","#228B22"],["Emerald","#50C878"],["Jade","#00A86B"],["Mint","#3EB489"],["Sea Green","#2E8B57"],["Olive","#808000"],["Sage","#BCB88A"],["Moss","#8A9A5B"],["Fern","#71BC78"],["Pistachio","#93C572"],["Hunter Green","#355E3B"],["Pine","#01796F"],["Spring Green","#00FF7F"],["Teal","#008080"],["Viridian","#40826D"],["Cyan","#00FFFF"],["Aqua","#00FFFF"],["Turquoise","#40E0D0"],["Aquamarine","#7FFFD4"],["Sky Blue","#87CEEB"],["Powder Blue","#B0E0E6"],["Cerulean","#007BA7"],["Azure","#007FFF"],["Blue","#0000FF"],["Navy","#000080"],["Midnight Blue","#191970"],["Royal Blue","#4169E1"],["Cobalt","#0047AB"],["Sapphire","#0F52BA"],["Denim","#1560BD"],["Steel Blue","#4682B4"],["Cornflower","#6495ED"],["Periwinkle","#CCCCFF"],["Slate Blue","#6A5ACD"],["Indigo","#4B0082"],["Ultramarine","#3F00FF"],["Electric Blue","#7DF9FF"],["Ice Blue","#D6ECEF"],["Prussian Blue","#003153"],["Purple","#800080"],["Violet","#7F00FF"],["Amethyst","#9966CC"],["Lavender","#E6E6FA"],["Lilac","#C8A2C8"],["Mauve","#E0B0FF"],["Orchid","#DA70D6"],["Plum","#8E4585"],["Eggplant","#614051"],["Magenta","#FF00FF"],["Fuchsia","#FF00FF"],["Grape","#6F2DA8"],["Wine","#722F37"],["Heliotrope","#DF73FF"],["Byzantium","#702963"],["Pink","#FFC0CB"],["Hot Pink","#FF69B4"],["Bubblegum","#FFC1CC"],["Fuchsia Pink","#FF77FF"],["Carnation","#FFA6C9"],["Watermelon","#FC6C85"],["Dusty Rose","#DCAE96"],["Flamingo","#FC8EAC"]];
+
+  function lin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function lab(r, g, b) {
+    var R = lin(r), G = lin(g), B = lin(b);
+    var x = (R * 0.4124564 + G * 0.3575761 + B * 0.1804375) / 0.95047;
+    var y = (R * 0.2126729 + G * 0.7151522 + B * 0.0721750) / 1.00000;
+    var z = (R * 0.0193339 + G * 0.1191920 + B * 0.9503041) / 1.08883;
+    function f(t) { return t > 0.008856 ? Math.pow(t, 1 / 3) : 7.787 * t + 16 / 116; }
+    var fx = f(x), fy = f(y), fz = f(z);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  }
+  var LABS = PALETTE.map(function (p) {
+    var v = parseInt(p[1].slice(1), 16);
+    return [p[0], lab(((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255)];
+  });
+  function nameFor(rgb) {
+    var t = lab(rgb[0], rgb[1], rgb[2]), best = 'Unknown', bd = Infinity;
+    for (var i = 0; i < LABS.length; i++) {
+      var L = LABS[i][1];
+      var d = Math.sqrt(Math.pow(t[0] - L[0], 2) + Math.pow(t[1] - L[1], 2) + Math.pow(t[2] - L[2], 2));
+      if (d < bd) { bd = d; best = LABS[i][0]; }
+    }
+    if (bd > 24) {
+      var w = t[0] < 25 ? 'Deep' : t[0] < 50 ? 'Dark' : t[0] < 75 ? 'Soft' : 'Pale';
+      return w + ' ' + best;
+    }
+    return best;
+  }
+
+  // ---- The app's colour parser, ported ---------------------------------
+  function comp(s) {
+    var v = parseFloat(s) || 0;
+    var x = (v <= 1 && s.indexOf('.') !== -1) ? v * 255 : v;
+    return Math.min(Math.max(x, 0), 255) / 255;
+  }
+  function hsl(h, s, l) {
+    var c = (1 - Math.abs(2 * l - 1)) * s, hp = h * 6;
+    var x = c * (1 - Math.abs(hp % 2 - 1)), m = l - c / 2, r, g, b;
+    if (hp < 1) { r = c; g = x; b = 0; } else if (hp < 2) { r = x; g = c; b = 0; }
+    else if (hp < 3) { r = 0; g = c; b = x; } else if (hp < 4) { r = 0; g = x; b = c; }
+    else if (hp < 5) { r = x; g = 0; b = c; } else { r = c; g = 0; b = x; }
+    return [r + m, g + m, b + m];
+  }
+  function parseColor(input) {
+    var t = String(input).trim();
+    if (!t || t.length > 32 || t.indexOf('\n') !== -1) return null;
+    var body = t.charAt(0) === '#' ? t.slice(1) : t;
+    if (/^[0-9A-Fa-f]+$/.test(body) && (body.length === 3 || body.length === 6 || body.length === 8)) {
+      // A bare six-digit number is ambiguous; trust it only with a hash or a letter.
+      if (t.charAt(0) === '#' || /[A-Fa-f]/.test(body)) {
+        if (body.length === 3) body = body.split('').map(function (c) { return c + c; }).join('');
+        var v = parseInt(body.slice(0, 6), 16);
+        return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+      }
+    }
+    var m = t.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*([\d.%]+)\s*)?\)$/i);
+    if (m) return [comp(m[1]), comp(m[2]), comp(m[3])];
+    m = t.match(/^hsla?\(\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%\s*(?:[,/]\s*([\d.%]+)\s*)?\)$/i);
+    if (m) return hsl(parseFloat(m[1]) / 360, parseFloat(m[2]) / 100, parseFloat(m[3]) / 100);
+    return null;
+  }
+  function toHex(rgb) {
+    return '#' + rgb.map(function (c) {
+      var h = Math.round(c * 255).toString(16).toUpperCase();
+      return h.length < 2 ? '0' + h : h;
+    }).join('');
+  }
+  // Same rule the app uses to pick label ink over a swatch.
+  function inkFor(rgb) {
+    function l(v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    var L = 0.2126 * l(rgb[0]) + 0.7152 * l(rgb[1]) + 0.0722 * l(rgb[2]);
+    return L > 0.45 ? '#0B0F0E' : '#FFFFFF';
+  }
+
+  window.magpieName = function (s) { var c = parseColor(s); return c ? nameFor(c) : null; };
+
+  // Everything that can animate asks this first. The motion layer at the end
+  // turns it on once GSAP has loaded and reduced motion isn't requested; until
+  // then, and without it, each change simply lands in its final state.
+  var M = { on: false };
+
+  // ---- The namer --------------------------------------------------------
+  var input = document.getElementById('hex');
+  var swatch = document.getElementById('swatch');
+  var swName = document.getElementById('sw-name');
+  var swHex = document.getElementById('sw-hex');
+  var swLive = document.getElementById('sw-live');
+  var hint = document.getElementById('hint');
+  var HINT = hint.textContent;
+  var shown = { name: swName.textContent, hex: swHex.textContent };
+
+  function show(value, quiet) {
+    var rgb = parseColor(value);
+    if (!rgb) {
+      input.setAttribute('aria-invalid', value.trim() ? 'true' : 'false');
+      hint.textContent = value.trim() ? 'Not a colour Magpie can read. Try #RRGGBB, rgb() or hsl().' : HINT;
+      return null;
+    }
+    input.setAttribute('aria-invalid', 'false');
+    hint.textContent = HINT;
+    var name = nameFor(rgb), hex = toHex(rgb);
+    swatch.style.backgroundColor = hex;
+    swatch.style.color = inkFor(rgb);
+    if (name !== shown.name || hex !== shown.hex) {
+      if (M.on) M.swatch(shown, name, hex);
+      else { swName.textContent = name; swHex.textContent = hex; }
+      if (!quiet) swLive.textContent = name + ', ' + hex;
+      shown = { name: name, hex: hex };
+    }
+    return shown;
+  }
+  // Update the swatch as soon as the input reads as a colour, but hold any error
+  // until the field loses focus -- "#40" is not wrong, it is unfinished.
+  input.addEventListener('input', function () {
+    if (parseColor(input.value)) { show(input.value); }
+    else { input.setAttribute('aria-invalid', 'false'); hint.textContent = HINT; }
+  });
+  input.addEventListener('blur', function () { show(input.value); });
+  document.getElementById('presets').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    input.value = b.getAttribute('data-v');
+    show(input.value);
+  });
+  show(input.value, true);
+
+  // ---- The page behaves like Magpie: paste anywhere and it catches it ----
+  var toast = document.getElementById('toast');
+  var toastText = document.getElementById('toast-text');
+  var toastDot = document.getElementById('toast-dot');
+  var toastTimer, toastUp = false;
+  function say(text, colour) {
+    toastText.textContent = text;
+    toastDot.style.background = colour || '#2ED3B7';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(unsay, 3200);
+    var again = toastUp;
+    toastUp = true;
+    toast.hidden = false;
+    if (M.on) M.toast(true, again);
+  }
+  function unsay() {
+    toastUp = false;
+    if (M.on) M.toast(false); else toast.hidden = true;
+  }
+  document.addEventListener('paste', function (e) {
+    if (e.target.closest && e.target.closest('input, textarea')) return;
+    var text = (e.clipboardData && e.clipboardData.getData('text')) || '';
+    if (!text.trim()) return;
+    // The toast announces the catch, so the swatch stays quiet.
+    var caught = parseColor(text) ? (input.value = text.trim(), show(input.value, true)) : null;
+    if (!caught) { say('Not a colour \u2014 but Magpie would have kept it anyway.'); return; }
+    if (!find('paint', swatch.getBoundingClientRect(), caught.name + ' \u2014 caught it, and kept a gem of it.',
+      { hex: caught.hex, name: caught.name })) say(caught.name + ' \u2014 caught it.', caught.hex);
+  });
+
+  // ---- The hoard ------------------------------------------------------------
+  // Seven shiny things are hidden on the page; the footer keeps them and the
+  // magpie rhyme counts them. Each can be found by mouse, touch or keyboard.
+  // Finds are remembered in this browser only. The one thing that is ever sent is
+  // that all seven were found, along with an address someone leaves themselves.
+  var HOARD = ['diamond', 'clip', 'paint', 'ring', 'key', 'coin', 'feather'];
+  var LOOT = {
+    diamond: { name: 'A diamond', how: 'the o from \u201ccopy\u201d', hint: 'The o in \u201ccopy\u201d is worth copying.', dot: '#2ED3B7' },
+    clip:    { name: 'A paperclip', how: 'for the first thing you copied here', hint: 'Copy anything on this page.', dot: '#97A3A0' },
+    paint:   { name: 'A gem', how: '', hint: 'The sticker meant it: paste a colour.', dot: '#2ED3B7' },
+    ring:    { name: 'A silver ring', how: 'five pokes\u2019 worth', hint: 'Poke the bird. Then keep poking.', dot: '#C9D1CF' },
+    key:     { name: 'A key', how: 'every question, asked', hint: 'Curiosity opens things. All of them.', dot: '#E2B243' },
+    coin:    { name: 'A gold coin', how: 'heads', hint: 'Flip the price.', dot: '#F6C744' },
+    feather: { name: 'A tail feather', how: 'the one it dropped when it landed', hint: 'It dropped something when it landed.', dot: '#3F7BEF' }
+  };
+  // The prize for all seven, in dollars. There is nothing to pay yet, so it is kept
+  // with the address: the page behind "Tell me when" sees the same hoard, or this link.
+  var DEAL = 2;
+  var RHYME = ['One for sorrow', 'Two for joy', 'Three for a girl', 'Four for a boy', 'Five for silver', 'Six for gold', 'Seven for a secret'];
+  var found = {};
+  try { found = JSON.parse(localStorage.getItem('magpie-hoard') || '{}') || {}; } catch (e) { found = {}; }
+  function saveHoard() { try { localStorage.setItem('magpie-hoard', JSON.stringify(found)); } catch (e) {} }
+  function hoardCount() { return HOARD.filter(function (k) { return found[k]; }).length; }
+
+  // The pasted-colour gem: the same diamond, with facets mixed from one colour.
+  function mix(hex, to, t) {
+    var a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+    return '#' + [16, 8, 0].map(function (s) {
+      var x = (a >> s) & 255, v = Math.round(x + (((b >> s) & 255) - x) * t);
+      return (v < 16 ? '0' : '') + v.toString(16);
+    }).join('');
+  }
+  function paintGem(el, hex) {
+    el.style.setProperty('--g1', mix(hex, '#FFFFFF', .55));
+    el.style.setProperty('--g2', hex);
+    el.style.setProperty('--g3', mix(hex, '#000000', .3));
+    el.style.setProperty('--g4', mix(hex, '#FFFFFF', .28));
+  }
+
+  var slots = Array.prototype.slice.call(document.querySelectorAll('.slot'));
+  var piles = Array.prototype.slice.call(document.querySelectorAll('.pile'));
+  var rhymeLines = Array.prototype.slice.call(document.querySelectorAll('#rhyme span'));
+  var hoardNote = document.getElementById('hoard-note');
+  var hoardCountEl = document.getElementById('hoard-count');
+  var secretEl = document.getElementById('secret');
+  var resetBtn = document.getElementById('hoard-reset');
+  var pill = document.getElementById('hoard-pill');
+  var pillN = document.getElementById('hoard-n');
+  var NOTE = 'Each slot has a hint.';
+  var priceEl = document.getElementById('price-coin'), wasEl = document.getElementById('price-was');
+  var dealEl = document.getElementById('deal'), teaseEl = document.getElementById('tease');
+  var ledeEl = document.getElementById('hoard-lede');
+  var tellMe = document.querySelectorAll('[data-ready]'), READY = tellMe[0].getAttribute('href');
+  var BASE = parseInt(priceEl.getAttribute('data-price'), 10);
+
+  function describe(k) {
+    var f = found[k];
+    if (!f) return LOOT[k].hint;
+    if (k === 'paint') return 'A gem the colour of ' + (f.name || 'something you pasted') + '.';
+    return LOOT[k].name + ' \u2014 ' + LOOT[k].how + '.';
+  }
+  function renderHoard() {
+    var n = hoardCount();
+    slots.forEach(function (b) {
+      var k = b.getAttribute('data-k');
+      b.classList.toggle('got', !!found[k]);
+      b.setAttribute('aria-label', (found[k] ? '' : 'Not found yet. Hint: ') + describe(k));
+      if (k === 'paint' && found.paint) paintGem(b, found.paint.hex);
+    });
+    piles.forEach(function (p) {
+      var k = p.getAttribute('data-k');
+      p.classList.toggle('got', !!found[k]);
+      if (k === 'paint' && found.paint) paintGem(p, found.paint.hex);
+    });
+    rhymeLines.forEach(function (s, i) { s.classList.toggle('lit', i < n); s.classList.toggle('now', i === n - 1); });
+    hoardCountEl.textContent = n ? n + ' of 7 found \u00b7 ' + RHYME[n - 1] : 'None found yet.';
+    pill.hidden = !n;
+    pillN.textContent = n;
+    pill.setAttribute('aria-label', n + ' of 7 shiny things found. Go to the hoard.');
+    secretEl.hidden = n < 7;
+    resetBtn.hidden = !n;
+    document.documentElement.classList.toggle('crowned', n === 7);
+    dropped.hidden = !!found.feather;
+    // All seven: the price drops, and the line under it says where the discount goes.
+    var all = n === 7, now = BASE - (all ? DEAL : 0);
+    priceEl.textContent = '$' + now;
+    wasEl.lastChild.textContent = '$' + BASE;
+    wasEl.hidden = !all;
+    dealEl.hidden = !all;
+    teaseEl.hidden = all;
+    Array.prototype.forEach.call(tellMe, function (a) { a.setAttribute('href', READY + (all ? '?hoard=7' : '')); });
+    ledeEl.textContent = (all ? 'All seven found. The' : 'Find all seven, and the') + ' window will cost you $' + DEAL + ' less.';
+  }
+  // Records a find, then says so -- unless it was already in the hoard.
+  function find(k, from, message, extra, quiet) {
+    if (found[k]) return false;
+    found[k] = extra || {};
+    found[k].at = Date.now();
+    saveHoard();
+    var n = hoardCount();
+    if (!quiet) say(message + (n === 7 ? ' Seven for a secret: $' + DEAL + ' off.' : ' That\u2019s ' + n + ' of 7.'),
+      (extra && extra.hex) || LOOT[k].dot);
+    if (M.on) M.fly(k, from, function () { renderHoard(); if (n === 7) M.crown(); });
+    else renderHoard();
+    return true;
+  }
+
+  slots.forEach(function (b) {
+    var hint = function () { hoardNote.textContent = describe(b.getAttribute('data-k')); };
+    var back = function () { hoardNote.textContent = NOTE; };
+    b.addEventListener('mouseenter', hint); b.addEventListener('focus', hint); b.addEventListener('click', hint);
+    b.addEventListener('mouseleave', back); b.addEventListener('blur', back);
+  });
+  resetBtn.addEventListener('click', function () {
+    found = {};
+    saveHoard();
+    renderHoard();
+    slots[0].focus();
+    say('Put back. The hoard is empty.');
+  });
+
+  // 1. The diamond: click the gem in "copy" -- or literally copy it.
+  var gemO = document.querySelector('.gem-o');
+  gemO.addEventListener('click', function () {
+    if (M.on) M.gemPop();
+    find('diamond', gemO.getBoundingClientRect(), 'You copied the o.');
+  });
+
+  // 2. The paperclip: copy anything. The copy also lands in the panel above,
+  //    as the newest clip -- which is the whole product in one gesture.
+  var strip = document.querySelector('.p-strip');
+  var tally = document.querySelectorAll('.p-pill b');
+  function addClip(text) {
+    var code = /^brew /.test(text);   // as the app would say
+    var card = document.createElement('div');
+    card.className = 'p-card sel';
+    card.innerHTML = '<span class="n">1</span><div class="body' + (code ? ' mono' : '') + '"></div><div class="meta"><span>just now</span><span class="chip">' + (code ? 'Code' : 'Text') + '</span></div>';
+    card.querySelector('.body').textContent = text.length > 140 ? text.slice(0, 140) + '\u2026' : text;
+    var prev = strip.querySelector('.p-card.sel');
+    if (prev) {
+      prev.classList.remove('sel');
+      var when = prev.querySelector('.meta span');
+      if (when && when.textContent === 'just now') when.textContent = '1m';
+    }
+    return card;
+  }
+  function settleStrip() {
+    var cards = strip.querySelectorAll('.p-card');
+    for (var i = 0; i < cards.length; i++) { var n = cards[i].querySelector('.n'); if (n) n.textContent = i < 9 ? i + 1 : 0; }
+    while (strip.children.length > 8) strip.removeChild(strip.lastElementChild);
+    var kind = strip.querySelector('.chip').textContent;
+    Array.prototype.forEach.call(tally, function (b, i) {
+      if (!i || b.parentNode.textContent.indexOf(kind) === 0) b.textContent = parseInt(b.textContent, 10) + 1;
+    });
+  }
+  var latest = '';
+  function catchCopy(text, rect) {
+    if (text === latest) return;   // the same thing twice is one clip, as in the app
+    latest = text;
+    var card = addClip(text);
+    if (M.on) M.clip(text, rect, card, settleStrip);
+    else { strip.insertBefore(card, strip.firstChild); settleStrip(); }
+  }
+  document.addEventListener('copy', function (e) {
+    var sel = window.getSelection(), text = '', rect = null;
+    var field = e.target && e.target.closest && e.target.closest('input, textarea');
+    if (field) {   // a selection inside a field isn't part of getSelection()
+      text = field.value.slice(field.selectionStart || 0, field.selectionEnd || 0);
+      rect = field.getBoundingClientRect();
+    } else if (sel && sel.rangeCount) {
+      text = String(sel);
+      rect = sel.getRangeAt(0).getBoundingClientRect();
+    }
+    text = text.replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    catchCopy(text, rect);
+    var theO = !field && !found.diamond && sel.containsNode && sel.containsNode(gemO, true);
+    if (theO && !found.clip) {
+      find('diamond', gemO.getBoundingClientRect(), '', null, true);
+      find('clip', rect, 'You copied the o, and Magpie caught the rest.');
+    } else if (theO) find('diamond', gemO.getBoundingClientRect(), 'You copied the o.');
+    else find('clip', rect, 'Copied. Magpie caught it.');
+  });
+
+  // The command for Homebrew. Its button copies it, which is a copy like any other.
+  Array.prototype.forEach.call(document.querySelectorAll('[data-copy]'), function (button) {
+    var command = button.parentNode.querySelector('code'), back;
+    function copied() {
+      button.textContent = 'Copied';
+      clearTimeout(back);
+      back = setTimeout(function () { button.textContent = 'Copy'; }, 2400);
+      var rect = command.getBoundingClientRect();
+      catchCopy(command.textContent, rect);
+      if (!find('clip', rect, 'Copied, for Terminal. Magpie caught it, too.')) say('Copied. Paste it into Terminal, then press Return.', '#2ED3B7');
+    }
+    // Some browsers don't let a button do that. Then it is one key away.
+    function selected() {
+      var range = document.createRange();
+      range.selectNodeContents(command);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      say('Selected. Press \u2318C to copy it.');
+    }
+    button.addEventListener('click', function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(command.textContent).then(copied, selected);
+      else selected();
+    });
+  });
+
+  // 3. The coloured gem: paste a colour anywhere (above), or name one of your own.
+  var PRESET_HEX = [input.defaultValue].concat(Array.prototype.map.call(
+    document.querySelectorAll('#presets button'), function (b) { return b.getAttribute('data-v'); }))
+    .map(function (v) { var c = parseColor(v); return c ? toHex(c) : ''; });
+  function namedOwn() {
+    var c = parseColor(input.value);
+    if (!c || PRESET_HEX.indexOf(toHex(c)) !== -1) return;
+    var name = nameFor(c), hex = toHex(c);
+    find('paint', swatch.getBoundingClientRect(), name + ' \u2014 named, and kept as a gem.', { hex: hex, name: name });
+  }
+  input.addEventListener('change', namedOwn);
+  input.addEventListener('input', function (e) { if (e.inputType === 'insertFromPaste') namedOwn(); });
+
+  // 4. The ring: poke the bird five times. It doesn't explain itself.
+  var perchBtn = document.getElementById('perch');
+  var bubble = document.getElementById('bubble'), bubbleLive = document.getElementById('bubble-live');
+  var POKES = ['Hm?', 'Busy.', 'Still busy.', 'Stop that.', 'Fine. Take it.'];
+  var AFTER = ['Hm?', 'Busy.', 'No more rings.'];
+  var pokes = 0, pokeReset, bubbleTimer;
+  function speak(text) {
+    bubble.textContent = text;
+    bubbleLive.textContent = text;
+    bubble.classList.add('on');
+    if (M.on) M.bubble(true);
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function () { if (M.on) M.bubble(false); else bubble.classList.remove('on'); }, 1500);
+  }
+  perchBtn.addEventListener('click', function () {
+    clearTimeout(pokeReset);
+    pokeReset = setTimeout(function () { pokes = 0; }, 4000);
+    pokes++;
+    if (M.on) M.poke();
+    if (found.ring) { speak(AFTER[(pokes - 1) % AFTER.length]); return; }
+    speak(POKES[Math.min(pokes, POKES.length) - 1]);
+    if (pokes < POKES.length) return;
+    pokes = 0;
+    var r = perchBtn.getBoundingClientRect();
+    find('ring', { left: r.left + r.width * .78, top: r.top + r.height * .3, width: 0, height: 0 }, 'It gave up a silver ring.');
+  });
+
+  // 5. The key: open every question at least once.
+  var questions = document.querySelectorAll('.faq details'), asked = {};
+  Array.prototype.forEach.call(questions, function (d, i) {
+    d.addEventListener('toggle', function () {
+      if (!d.open) return;
+      asked[i] = true;
+      if (Object.keys(asked).length === questions.length) find('key', d.getBoundingClientRect(), 'All seven asked. Here\u2019s the key.');
+    });
+  });
+
+  // 6. The coin: flip the price. Or, on a keyboard, the old code.
+  var priceCoin = document.getElementById('price-coin');
+  priceCoin.addEventListener('click', function () {
+    if (M.on) M.flip(priceCoin);
+    find('coin', priceCoin.getBoundingClientRect(), 'Heads. The coin is yours.');
+  });
+  var CODE = 'arrowup arrowup arrowdown arrowdown arrowleft arrowright arrowleft arrowright b a', keys = [];
+  document.addEventListener('keydown', function (e) {
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    keys.push(String(e.key).toLowerCase());
+    if (keys.length > 10) keys.shift();
+    if (keys.join(' ') !== CODE) return;
+    keys = [];
+    if (M.on) M.rain();
+    if (!find('coin', { left: innerWidth / 2, top: innerHeight / 3, width: 0, height: 0 },
+      'Up, up, down, down, left, right, left, right, B, A. Old habits. Here\u2019s a coin.')) say('Still works.', '#F6C744');
+  });
+
+  // 7. The feather: the bird knocks one loose when it lands, and it lies just
+  //    under the panel. Pick it up.
+  var dropped = document.getElementById('dropped');
+  dropped.addEventListener('click', function () {
+    var r = dropped.getBoundingClientRect(), hadFocus = document.activeElement === dropped;
+    dropped.hidden = true;                  // the one that flies to the hoard replaces it
+    if (hadFocus) perchBtn.focus();
+    find('feather', r, 'You picked up the feather it dropped.');
+  });
+
+  // ---- The download --------------------------------------------------------
+  var PREVIEW = false, opening = document.getElementById('opening');
+  // iPads say they are Macs, but no Mac has a touch screen.
+  var isMac = /Mac/.test(navigator.platform || navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-download]'), function (a) {
+    a.addEventListener('click', function (e) {
+      if (!isMac) { e.preventDefault(); say('Magpie runs on a Mac. Open this page there.'); return; }
+      if (PREVIEW) e.preventDefault();
+      say(PREVIEW ? 'Only a preview, so nothing downloads. Online, this is the button.' : 'On its way. Open it, then drag Magpie to Applications.', '#2ED3B7');
+      if (!opening) return;
+      // What comes next, for whoever has just pressed the button.
+      opening.scrollIntoView({ behavior: M.on ? 'smooth' : 'auto', block: 'center' });
+      opening.focus({ preventScroll: true });
+    });
+  });
+
+  // Not a find, just a nudge: in a background tab, the title says something
+  // shiny is waiting.
+  var TITLE = document.title;
+  document.addEventListener('visibilitychange', function () {
+    document.title = document.hidden ? 'Something shiny is waiting \u00b7 Magpie' : TITLE;
+  });
+
+  // Not one of the seven: the gem in the footer's wordmark.
+  var wmGem = document.querySelector('.wm-gem');
+  wmGem.addEventListener('click', function () { if (M.on) M.wobble(wmGem); say('That one\u2019s glued down.'); });
+
+  try {
+    console.log('%c\u25c6 Magpie', 'font: 800 14px system-ui, sans-serif; color: #0A7A68');
+    console.log('Looking under the hood. Seven shiny things are hidden on this page; magpieHoard() lists what you have.');
+  } catch (e) {}
+  window.magpieHoard = function () {
+    return HOARD.map(function (k) { return found[k] ? '\u25c6 ' + LOOT[k].name : '\u25c7 ?'; }).join('\n');
+  };
+  document.documentElement.classList.add('hoarding');
+  renderHoard();
+
+  // ---- The blink ----------------------------------------------------------
+  // A snap between two pixel-aligned frames, never a fade: a dissolve reads as
+  // a morph, not an eyelid. A double blink, then a long pause.
+  var blink = document.getElementById('blink');
+  if (blink && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var shut = function (ms) { blink.style.opacity = 1; setTimeout(function () { blink.style.opacity = 0; }, ms); };
+    var cycle = function () {
+      shut(110);
+      setTimeout(function () { shut(100); }, 250);
+      setTimeout(cycle, 3400 + Math.random() * 2800);
+    };
+    setTimeout(cycle, 1900);
+  }
+
+  // ---- Motion ---------------------------------------------------------------
+  // GSAP is deferred, so this starts at DOMContentLoaded: after it has loaded,
+  // or after it failed to. Most of the motion demonstrates the app rather than
+  // decorates the page -- the panel drops out of the notch, a query finds text
+  // in a screenshot, a background peels away, a pile becomes a moodboard.
+  var root = document.documentElement;
+  function release() { root.classList.remove('m-hold'); }
+
+  function boot() {
+    if (!window.gsap || !window.ScrollTrigger) { root.classList.add('m-static'); release(); return; }
+    gsap.registerPlugin(ScrollTrigger);
+    if (window.ScrambleTextPlugin) gsap.registerPlugin(ScrambleTextPlugin);
+    ScrollTrigger.config({ ignoreMobileResize: true });
+    gsap.matchMedia().add({
+      full: '(prefers-reduced-motion: no-preference)',
+      calm: '(prefers-reduced-motion: reduce)'
+    }, function (ctx) {
+      if (!ctx.conditions.full) { release(); return; }
+      // If the hold already timed out, the hero is on screen as it is. Leave it.
+      var late = !root.classList.contains('m-hold');
+      M.on = true;
+      var stop = motion(late);
+      release();
+      return function () { M.on = false; stop(); };
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  function motion(late) {
+    var off = [], pending = [];
+    var fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    function $(s, r) { return (r || document).querySelector(s); }
+    function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+    function listen(el, type, fn, opt) {
+      el.addEventListener(type, fn, opt);
+      off.push(function () { el.removeEventListener(type, fn, opt); });
+    }
+
+    // Plays tl when el scrolls into view, then its demos just after. A page that
+    // loads, or jumps, past el finishes them instead, so nothing is ever left
+    // hidden above the reader.
+    function reveal(el, tl, demos, start, lead) {
+      demos = demos ? [].concat(demos) : [];
+      tl.pause(); pending.push(tl);
+      demos.forEach(function (d) { d.pause(); pending.push(d); });
+      ScrollTrigger.create({
+        trigger: el, start: start || 'top 86%',
+        onEnter: function (self) {
+          self.kill(); tl.play();
+          demos.forEach(function (d, i) { d.delay((lead || .35) + i * .22).restart(true); });
+        },
+        onLeave: function (self) {
+          self.kill(); tl.progress(1);
+          demos.forEach(function (d) { d.progress(1); });
+        }
+      });
+    }
+    // With a pointer that hovers, a finished demo plays again when you point at it.
+    function replay(el, demo, fresh) {
+      if (!fine) return;
+      listen(el, 'pointerenter', function () {
+        if (demo.progress() < 1) return;
+        if (fresh) demo.invalidate();
+        demo.restart();
+      });
+    }
+    function whileOnScreen(el, fn) {
+      ScrollTrigger.create({
+        trigger: el, start: 'top bottom', end: 'bottom top',
+        onToggle: function (self) { fn(self.isActive); },
+        onRefresh: function (self) { fn(self.isActive); }
+      });
+    }
+    // Draws a stroke on, like a pen.
+    function draw(path, d) {
+      var len = 0;
+      try { len = path.getTotalLength(); } catch (e) {}
+      if (!len) return gsap.timeline();
+      return gsap.fromTo(path, { strokeDasharray: len + 1, strokeDashoffset: len + 1 },
+        { strokeDashoffset: 0, duration: d || .4, ease: 'power2.out', clearProps: 'strokeDasharray,strokeDashoffset' });
+    }
+    // A chord, pressed and let go.
+    function press(keys) {
+      return gsap.timeline()
+        .to(keys, { y: 2, borderBottomWidth: 1, duration: .07, ease: 'power1.out', stagger: .12 })
+        .to(keys, { y: 0, borderBottomWidth: 3, duration: .2, ease: 'power2.out', stagger: .03 }, '+=.2');
+    }
+
+    // Sparkles: a few four-point stars thrown out from a point, in the sheen,
+    // gold and violet of the bird's own palette.
+    var fx = $('#fx'), SPARK = ['#2ED3B7', '#F6C744', '#7C6BFF'];
+    function spawn(cls, html) {
+      var el = document.createElement('span');
+      el.className = cls; el.innerHTML = html;
+      fx.appendChild(el);
+      return el;
+    }
+    function burst(x, y, n, spread) {
+      for (var i = 0; i < n; i++) {
+        var el = spawn('fx-spark', '<svg viewBox="0 0 20 20"><use href="#t-spark"/></svg>');
+        var a = Math.random() * Math.PI * 2, d = spread * (.45 + Math.random() * .55);
+        el.style.color = SPARK[i % SPARK.length];
+        gsap.set(el, { x: x - 7, y: y - 7, scale: 0, rotation: Math.random() * 90 });
+        gsap.timeline({ onComplete: el.remove.bind(el) })
+          .to(el, { x: x - 7 + Math.cos(a) * d, y: y - 7 + Math.sin(a) * d, scale: .5 + Math.random() * .7,
+            rotation: '+=' + (90 + Math.random() * 120), duration: .5 + Math.random() * .25, ease: 'power3.out' })
+          .to(el, { scale: 0, duration: .25, ease: 'power2.in' }, '-=.18');
+      }
+    }
+    function centre(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+
+    // ---- Hero: the panel drops out of the notch and the bird lands on its rim
+    var notch = $('.notch'), perch = $('.perch'), bird = $('.perch .bird'), face = $('.perch .face');
+    var heroOn = true, idle = false, facing = 1, hopping = false, poked = 0, nextHop;
+    var bob = gsap.to(perch, { y: -5, rotation: -1.4, duration: 2.1, ease: 'sine.inOut', yoyo: true, repeat: -1, paused: true });
+    var shine = gsap.timeline({ repeat: -1, repeatDelay: 3.6, paused: true })
+      .fromTo('.gem-o .glint', { autoAlpha: 1, scale: 0, rotation: -60 }, { scale: 1, rotation: 15, duration: .3, ease: 'power2.out' })
+      .to('.gem-o .glint', { scale: 0, rotation: 90, duration: .32, ease: 'power2.in' })
+      .to('.gem-o .gem', { rotation: 12, duration: .15, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 0);
+    // The diamond in its beak catches the light too, on its own rhythm.
+    var beak = gsap.timeline({ repeat: -1, repeatDelay: 2.9, paused: true })
+      .fromTo('.perch .beak-glint', { autoAlpha: 1, scale: 0, rotation: -45 }, { scale: 1, rotation: 20, duration: .28, ease: 'power2.out' }, 1.4)
+      .to('.perch .beak-glint', { scale: 0, rotation: 80, duration: .3, ease: 'power2.in' });
+    // Loot drifts; each piece on its own slow cycle, started at a random point.
+    var loot = $$('.lg');
+    var drift = loot.map(function (lg) {
+      return gsap.to($('svg', lg), { y: gsap.utils.random(-11, -5), rotation: gsap.utils.random(-8, 8),
+        duration: gsap.utils.random(3.2, 5.6), ease: 'sine.inOut', yoyo: true, repeat: -1, paused: true })
+        .progress(Math.random());
+    });
+    // Now and then the fallen feather stirs, as if in a draught.
+    var flutter = gsap.timeline({ repeat: -1, repeatDelay: 5.5, paused: true })
+      .to('#dropped svg', { rotation: 9, duration: .3, ease: 'sine.inOut', yoyo: true, repeat: 3 }, 1.5);
+    function loops(on) {
+      [bob, shine, beak, flutter].concat(drift).forEach(function (a) { if (on) a.resume(); else a.pause(); });
+    }
+    whileOnScreen('#top', function (on) { heroOn = on; if (idle) loops(on); });
+    // It sits a little deeper than the page: it lags the cursor and outruns the scroll.
+    var lootX = loot.map(function (lg) { return gsap.quickTo(lg, 'x', { duration: 1, ease: 'power3.out' }); });
+    var lootY = loot.map(function (lg) { return gsap.quickTo(lg, 'y', { duration: 1, ease: 'power3.out' }); });
+    if (loot.length) gsap.to('.loot', { yPercent: -14, ease: 'none',
+      scrollTrigger: { trigger: '#top', start: 'top top', end: 'bottom top', scrub: true } });
+    loot.forEach(function (lg) {
+      var spinning = false, svg = $('svg', lg);
+      listen(svg, 'pointerenter', function () {
+        if (spinning) return;
+        spinning = true;
+        gsap.fromTo(lg, { rotation: 0 }, { rotation: 360, duration: .9, ease: 'back.out(1.4)', onComplete: function () { spinning = false; } });
+        var c = centre(svg.getBoundingClientRect());
+        burst(c.x, c.y, 5, 34);
+      });
+    });
+
+    // A hop or a few, with a crouch before and a squash on landing.
+    function hop(times) {
+      if (!M.on || hopping) return;
+      hopping = true;
+      var tl = gsap.timeline({ onComplete: function () { hopping = false; } });
+      for (var i = 0; i < times; i++) {
+        tl.to(bird, { scaleX: 1.08, scaleY: .88, duration: .09, ease: 'power2.out' })
+          .to(bird, { y: i ? -26 : -16, scaleX: .95, scaleY: 1.07, duration: .2, ease: 'power2.out' })
+          .to(bird, { y: 0, scaleX: 1, scaleY: 1, duration: .18, ease: 'power2.in' });
+      }
+      tl.to(bird, { scaleX: 1.1, scaleY: .86, duration: .07, ease: 'power1.out' })
+        .to(bird, { scaleX: 1, scaleY: 1, duration: .5, ease: 'elastic.out(1, .4)' });
+    }
+    function turn(to) {
+      if (!M.on) return;
+      facing = to;
+      gsap.to(face, { scaleX: to, duration: .3, ease: 'power2.inOut', overwrite: true });
+    }
+    // Left alone, it fidgets: every few seconds a hop, a double hop, or a look behind.
+    function fidget() {
+      nextHop = gsap.delayedCall(gsap.utils.random(4.5, 8), function () {
+        if (heroOn && Date.now() - poked > 2500) {
+          var r = Math.random();
+          if (r < .55) hop(1);
+          else if (r < .8) hop(2);
+          else {
+            var was = facing;
+            turn(-was);
+            gsap.delayedCall(.9, function () { if (facing === -was) turn(was); });
+          }
+        }
+        fidget();
+      });
+    }
+    function startIdle() {
+      idle = true;
+      if (heroOn) loops(true);
+      fidget();
+    }
+    // It turns to keep an eye on the cursor, and hops if you poke it.
+    if (fine) listen(window, 'pointermove', function (e) {
+      if (!heroOn) return;
+      var dx = e.clientX / innerWidth - .5, dy = e.clientY / innerHeight - .5;
+      loot.forEach(function (lg, i) { var depth = 12 + (i % 3) * 9; lootX[i](-dx * depth); lootY[i](-dy * depth); });
+      if (!idle) return;
+      var r = face.getBoundingClientRect(), mid = r.left + r.width / 2;
+      var want = e.clientX < mid - 50 ? -1 : e.clientX > mid + 50 ? 1 : facing;
+      if (want !== facing) { poked = Date.now(); turn(want); }
+    }, { passive: true });
+    listen(perch, 'pointerenter', function () {
+      if (idle && Date.now() - poked > 900) { poked = Date.now(); hop(1); }
+    });
+
+    if (late) startIdle();
+    else {
+      var w = notch.offsetWidth, h = notch.offsetHeight;
+      var side = Math.max(0, (w - Math.min(190, w * .42)) / 2);
+      root.classList.add('m-mask');
+      if (!dropped.hidden) gsap.set(dropped, { autoAlpha: 0 });   // until the landing drops it
+      var intro = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: startIdle });
+      intro
+        // The panel opens out of a notch-sized shape at the top of the screen.
+        .fromTo(notch,
+          { clipPath: 'inset(0px ' + side + 'px ' + Math.max(0, h - 32) + 'px ' + side + 'px round 0px 0px 14px 14px)' },
+          { clipPath: 'inset(0px -40px -90px -40px round 0px 0px 28px 28px)', duration: .9, ease: 'expo.out', clearProps: 'clipPath' }, .2)
+        .from($$('.notch .p-search, .notch .p-pills'), { autoAlpha: 0, y: -10, duration: .45, stagger: .06 }, .34)
+        .from($$('.notch .p-card'), {
+          autoAlpha: 0, y: -40, duration: .62, ease: 'back.out(1.6)', stagger: .07,
+          rotation: function (i) { return [-6, 5, -4, 6, -5][i % 5]; }
+        }, .46)
+        .from('.notch .p-foot', { autoAlpha: 0, duration: .4 }, .86)
+        // The headline rises line by line, and the gem spins into "copy".
+        .call(function () { $('.hero .eyebrow').classList.add('lit'); }, null, .25)
+        .from('.hero .eyebrow', { autoAlpha: 0, y: 12, duration: .5 }, .25)
+        .from($$('.hero h1 .li'), { yPercent: 135, duration: 1, ease: 'expo.out', stagger: .1 }, .32)
+        .call(function () { root.classList.remove('m-mask'); }, null, 1.1)
+        .from('.gem-o', { scale: 0, rotation: -140, duration: .8, ease: 'back.out(2.4)' }, 1.02)
+        .from($$('.hero .lede, .hero .fine'), { autoAlpha: 0, y: 16, duration: .6, stagger: .12 }, .58)
+        .from($$('.hero .ctas, .hero .cmd'), { opacity: 0, y: 16, duration: .6, stagger: .08 }, .66)
+        .from($$('.works > *'), { autoAlpha: 0, y: 10, duration: .45, stagger: .04 }, 1)
+        // The bird glides down from the upper left, flares, and lands with a squash.
+        .addLabel('fly', .95)
+        .fromTo(perch, { autoAlpha: 0 }, { autoAlpha: 1, duration: .12, ease: 'none' }, 'fly')
+        .fromTo(perch, { x: -170 }, { x: 0, duration: .65, ease: 'power1.out' }, 'fly')
+        .fromTo(perch, { y: -210 }, { y: 0, duration: .65, ease: 'power2.in' }, 'fly')
+        .fromTo(perch, { rotation: 22 }, { rotation: -7, duration: .6, ease: 'power1.inOut' }, 'fly')
+        .to(perch, { rotation: 0, duration: .6, ease: 'elastic.out(1, .5)' }, 'fly+=.65')
+        .to(bird, { scaleX: 1.12, scaleY: .84, duration: .08, ease: 'power2.out' }, 'fly+=.65')
+        .to(bird, { scaleX: 1, scaleY: 1, duration: .7, ease: 'elastic.out(1, .38)' }, 'fly+=.73')
+        .call(dropFeather, null, 'fly+=.62')
+        .from('.notch-note', { autoAlpha: 0, scale: .3, rotation: -32, duration: .55, ease: 'back.out(2.2)', transformOrigin: '100% 50%' }, 1.5)
+        // The loot turns up last, as if the bird had just dropped it.
+        .from(loot, { autoAlpha: 0, scale: 0, rotation: -90, duration: .6, ease: 'back.out(2)', stagger: .09 }, 1.3);
+      $$('.notch-note path').forEach(function (p, i) { intro.add(draw(p, .3), 1.85 + i * .22); });
+    }
+    // Landing knocks a tail feather loose. It sways down from the tail and comes
+    // to rest just under the panel, where it stays until someone picks it up.
+    function dropFeather() {
+      if (dropped.hidden) return;
+      var p = perch.getBoundingClientRect(), r = dropped.getBoundingClientRect();
+      var dx = p.left + p.width * .14 - (r.left + r.width / 2), dy = p.top + p.height * .5 - (r.top + r.height / 2);
+      gsap.set(dropped, { x: dx, y: dy, rotation: -74, autoAlpha: 1 });
+      gsap.timeline()
+        .to(dropped, { y: 0, duration: 2.4, ease: 'power1.inOut' })
+        .to(dropped, { keyframes: { x: [dx, dx * .6 - 18, dx * .35 + 12, dx * .12 - 6, 0], rotation: [-74, -30, -95, -40, 0] },
+          duration: 2.4, ease: 'sine.inOut' }, 0);
+    }
+
+    // ---- Section heads rise in as they arrive ---------------------------------
+    function lightUp(el) { var e = $('.eyebrow', el); if (e) e.classList.add('lit'); }
+    $$('main .head').forEach(function (head) {
+      reveal(head, gsap.timeline()
+        .call(lightUp, [head], 0)
+        .from(head.children, { autoAlpha: 0, y: 26, duration: .75, ease: 'power3.out', stagger: .09 }, 0));
+    });
+
+    // ---- How it works: the keys press, the little notch drops its clips -------
+    var steps = $$('.step');
+    var stepDemos = steps.map(function (step, i) {
+      if (i !== 1) return press($$('.ill kbd', step));
+      var mini = $('.mini-notch', step);
+      return gsap.timeline()
+        .fromTo(mini, { scaleX: .5, scaleY: .35 }, { scaleX: 1, scaleY: 1, duration: .55, ease: 'back.out(1.4)', transformOrigin: '50% 0%' })
+        .fromTo(mini.children, { y: -40, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: .45, ease: 'back.out(2)', stagger: .08 }, .2);
+    });
+    reveal($('.steps'), gsap.timeline().from(steps, { autoAlpha: 0, y: 36, duration: .8, ease: 'power3.out', stagger: .12 }),
+      stepDemos, 'top 84%', .45);
+    steps.forEach(function (step, i) { replay(step, stepDemos[i]); });
+
+    // ---- The namer --------------------------------------------------------------
+    var tool = $('.tool');
+    reveal(tool, gsap.timeline()
+      .from('.namer-copy', { opacity: 0, y: 24, duration: .8, ease: 'power3.out' }, 0)
+      .from(tool, { opacity: 0, y: 44, duration: .85, ease: 'power3.out' }, 0)
+      .from($('.sticker', tool), { opacity: 0, scale: 1.4, rotation: 12, duration: .5, ease: 'back.out(1.7)' }, .5)
+      .from($$('#presets button'), { opacity: 0, y: 10, duration: .4, stagger: .05 }, .4));
+    // A new colour: the old name drops away, the new one springs up, and the hex
+    // decodes itself. A newer change finishes the one in flight first.
+    var swap;
+    M.swatch = function (prev, name, hex) {
+      if (swap) swap.progress(1);
+      swap = gsap.timeline();
+      if (name !== prev.name) {
+        swap.to(swName, { yPercent: -45, opacity: 0, duration: .14, ease: 'power2.in' })
+          .call(function () { swName.textContent = name; })
+          .fromTo(swName, { yPercent: 55, opacity: 0 }, { yPercent: 0, opacity: 1, duration: .45, ease: 'back.out(1.8)', immediateRender: false });
+      }
+      if (window.ScrambleTextPlugin) swap.to(swHex, { duration: .6, scrambleText: { text: hex, chars: '0123456789ABCDEF', speed: .9 } }, 0);
+      else swHex.textContent = hex;
+      swap.fromTo(swatch, { scale: .975 }, { scale: 1, duration: .6, ease: 'elastic.out(1, .45)' }, 0);
+    };
+
+    // ---- Screenshot search: the bird peers over, a query types itself, the band
+    //      reads the screenshot and the match lights up --------------------------
+    var ocr = $('#tricks .ocr'), mock = $('.ocr-mock'), peek = $('.peek', mock), query = $('.field b', mock);
+    var word = query.textContent, typed = { n: 0 };
+    query.textContent = '';
+    off.push(function () { query.classList.remove('typing'); query.textContent = word; });
+    var ocrDemo = gsap.timeline()
+      .fromTo(peek, { y: 48, clipPath: 'inset(0px 0px 48px 0px)' },
+        { y: 0, clipPath: 'inset(0px 0px 0px 0px)', duration: .55, ease: 'back.out(1.5)' })
+      .call(function () { query.classList.add('typing'); }, null, .4)
+      .fromTo(typed, { n: 0 }, {
+        n: word.length, duration: .7, ease: 'none',
+        onUpdate: function () { query.textContent = word.slice(0, Math.round(typed.n)); }
+      }, .4)
+      .call(function () { query.classList.remove('typing'); }, null, 1.3)
+      .from($('.field span', mock), { autoAlpha: 0, x: -8, duration: .35 }, 1.15)
+      .fromTo($('.scan', mock), { autoAlpha: 1, y: -30 },
+        { y: function () { return $('.shot', mock).offsetHeight; }, duration: .8, ease: 'power1.inOut' }, 1.15)
+      .to($('.scan', mock), { autoAlpha: 0, duration: .2 }, 1.8)
+      .fromTo($('mark', mock), { backgroundSize: '0% 100%' }, { backgroundSize: '100% 100%', duration: .4, ease: 'power2.out' }, 1.62)
+      .to(peek, { rotation: -9, duration: .16, yoyo: true, repeat: 1, ease: 'sine.inOut', transformOrigin: '50% 100%' }, 1.66);
+    reveal(ocr, gsap.timeline()
+      .call(lightUp, [ocr], .2)
+      .from(ocr, { opacity: 0, y: 50, duration: .9, ease: 'power3.out' }, 0)
+      .from($('div', ocr).children, { autoAlpha: 0, y: 18, duration: .6, ease: 'power3.out', stagger: .08 }, .2)
+      .from(mock, { opacity: 0, y: 24, duration: .7, ease: 'power3.out' }, .3), ocrDemo, 'top 80%');
+    replay(mock, ocrDemo);
+
+    // ---- Tricks: each card performs its trick ------------------------------------
+    var cardDemos = [
+      function (stage) {   // background removal: menu, click, the photo peels away
+        var row = $('.ctxmenu .on', stage);
+        return gsap.timeline()
+          .fromTo($('.ctxmenu', stage), { autoAlpha: 0, scale: .88, y: -6 },
+            { autoAlpha: 1, scale: 1, y: 0, duration: .3, ease: 'back.out(2)', transformOrigin: '0% 0%' }, .1)
+          .fromTo(row, { backgroundColor: 'rgba(10,122,104,0)', color: '#56615E' },
+            { backgroundColor: 'rgba(10,122,104,1)', color: '#FFFFFF', duration: .16 }, .55)
+          .to(row, { scale: .95, duration: .07, yoyo: true, repeat: 1 }, .82)
+          .fromTo($('.plate', stage), { autoAlpha: 1, clipPath: 'inset(0% 0% 0% 0%)' },
+            { clipPath: 'inset(0% 0% 0% 100%)', duration: .75, ease: 'power3.inOut' }, 1.02)
+          .to($('img', stage), { scale: 1.07, duration: .18, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 1.55);
+      },
+      function (stage) {   // moodboard: a messy pile deals itself out into rows
+        function toMiddle(axis) {
+          return function (i, t) {
+            var s = stage.getBoundingClientRect(), r = t.getBoundingClientRect();
+            return axis === 'x'
+              ? s.left + s.width / 2 - (r.left + r.width / 2) + gsap.utils.random(-16, 16)
+              : s.top + s.height / 2 - (r.top + r.height / 2) + gsap.utils.random(-10, 10);
+          };
+        }
+        // The pile is set at time 0 (and re-measured on replay), then dealt out.
+        var tiles = $$('.mood i', stage);
+        return gsap.timeline()
+          .set(tiles, {
+            x: toMiddle('x'), y: toMiddle('y'), rotation: function () { return gsap.utils.random(-24, 24); },
+            scale: .6, immediateRender: true
+          }, 0)
+          .to(tiles, { x: 0, y: 0, rotation: 0, scale: 1, duration: .85, ease: 'back.inOut(1.2)', stagger: { each: .05, from: 'random' } }, .45);
+      },
+      function (stage) {   // quick paste: each chord, then the clip it pastes
+        var rows = $$('.qp div', stage);
+        var tl = gsap.timeline().from(rows, { autoAlpha: 0, x: -14, duration: .45, ease: 'power3.out', stagger: .08 });
+        rows.forEach(function (row, i) {
+          var at = .5 + i * .5;
+          tl.add(press($$('kbd', row)), at)
+            .fromTo($('span', row), { color: '#0A7A68', x: 8 }, { color: '#687572', x: 0, duration: .5, ease: 'power2.out' }, at + .3);
+        });
+        return tl;
+      },
+      function (stage) {   // boards fill up, and the bird is pleased about it
+        var img = $('img', stage), chips = $$('.boards span', stage);
+        var tl = gsap.timeline()
+          .from(img, { autoAlpha: 0, y: 26, duration: .5, ease: 'back.out(1.6)' })
+          .from(chips, { autoAlpha: 0, scale: .6, x: 18, transformOrigin: '100% 50%', duration: .45, ease: 'back.out(2)', stagger: .12 }, .2);
+        chips.forEach(function (chip, i) {
+          var b = $('b', chip), n = parseInt(b.textContent, 10), o = { v: 0 };
+          tl.to(o, { v: n, duration: .8, ease: 'power2.out', onUpdate: function () { b.textContent = Math.round(o.v); } }, .2 + i * .12);
+        });
+        return tl.to(img, { y: -12, duration: .16, yoyo: true, repeat: 1, ease: 'power2.out' }, '-=.15');
+      }
+    ];
+    $$('.card').forEach(function (card, i) {
+      var demo = cardDemos[i]($('.stage', card)), col = (i % 2) * .12;
+      reveal(card, gsap.timeline()
+        .from(card, { opacity: 0, y: 40, duration: .8, ease: 'power3.out' }, col)
+        .from($$('h3, p', card), { opacity: 0, y: 12, duration: .55, ease: 'power3.out', stagger: .06 }, .25 + col),
+        demo, 'top 86%', .3 + col);
+      replay(card, demo, i === 1);
+    });
+
+    // ---- Privacy: the sleeping bird breathes, each rule gets its tick ----------
+    var sleep = $('.standards .sleep');
+    reveal(sleep, gsap.timeline().from(sleep, { autoAlpha: 0, y: 34, rotation: -5, duration: 1, ease: 'power3.out' }));
+    var breathe = gsap.to(sleep, { scaleY: 1.025, scaleX: .99, duration: 2.3, ease: 'sine.inOut', yoyo: true, repeat: -1, paused: true });
+    whileOnScreen(sleep, function (on) { if (on) breathe.resume(); else breathe.pause(); });
+    var rules = $$('.rules li');
+    var ticks = gsap.timeline().from(rules, { autoAlpha: 0, x: -18, duration: .55, ease: 'power3.out', stagger: .1 });
+    rules.forEach(function (li, i) {
+      ticks.from($('circle', li), { scale: 0, transformOrigin: '50% 50%', duration: .45, ease: 'back.out(2.6)' }, .12 + i * .1)
+        .add(draw($('path', li), .32), .3 + i * .1);
+    });
+    reveal($('.rules'), ticks);
+
+    // ---- Price: the cards land, the numbers stamp down, the gems pop in -------
+    reveal($('.plans'), gsap.timeline()
+      .from($$('.price-card'), { opacity: 0, y: 56, rotation: function (i) { return i ? 2 : -2; }, duration: .95, ease: 'power3.out', stagger: .14 })
+      .from($$('.price-card .amount b'), { opacity: 0, scale: 1.6, duration: .55, ease: 'back.out(2.2)', transformOrigin: '0% 100%', stagger: .14 }, .3)
+      .from($$('.price-card .amount > span'), { opacity: 0, x: -8, duration: .4, stagger: .14 }, .55)
+      .from($$('.price-card li'), { opacity: 0, x: -10, duration: .45, ease: 'power3.out', stagger: .05 }, .45)
+      .from($$('.price-card li .pg'), { scale: 0, rotation: -60, duration: .5, ease: 'back.out(2.6)', stagger: .05 }, .6));
+    if ($('.opening')) reveal($('.opening'), gsap.timeline()
+      .from('.opening', { opacity: 0, y: 24, duration: .7, ease: 'power3.out' })
+      .from($$('.opening li, .opening .brew'), { opacity: 0, y: 14, duration: .5, ease: 'power3.out', stagger: .12 }, .2));
+
+    // ---- Questions: rise in, and open and close rather than snap --------------
+    reveal($('.faq'), gsap.timeline().from($$('.faq details'), { opacity: 0, y: 16, duration: .5, ease: 'power3.out', stagger: .06 }));
+    $$('.faq details').forEach(function (d) {
+      var a = $('.ans', d);
+      listen($('summary', d), 'click', function (e) {
+        e.preventDefault();
+        if (d.open && !d.classList.contains('closing')) {
+          d.classList.add('closing');
+          gsap.to(a, { height: 0, opacity: 0, duration: .24, ease: 'power2.in', overwrite: true, onComplete: function () {
+            d.open = false; d.classList.remove('closing'); gsap.set(a, { clearProps: 'height,opacity' });
+          } });
+        } else {
+          // Reopening mid-close carries on from wherever it had got to.
+          var from = d.open ? a.offsetHeight : 0, fade = d.open ? gsap.getProperty(a, 'opacity') : 0;
+          d.classList.remove('closing');
+          d.open = true;
+          gsap.fromTo(a, { height: from, opacity: fade },
+            { height: 'auto', opacity: 1, duration: .38, ease: 'power3.out', overwrite: true, clearProps: 'height,opacity' });
+        }
+      });
+    });
+    off.push(function () {
+      $$('.faq details').forEach(function (d) { if (d.classList.contains('closing')) d.open = false; d.classList.remove('closing'); });
+      gsap.set($$('.faq .ans'), { clearProps: 'height,opacity' });
+    });
+
+    // ---- The close: the icon bounces like an app launching in the Dock --------
+    var icon = $('.close .icon');
+    var bounce = gsap.timeline()
+      .to(icon, { y: -28, duration: .3, ease: 'power2.out' }).to(icon, { y: 0, duration: .3, ease: 'power2.in' })
+      .to(icon, { y: -28, duration: .3, ease: 'power2.out' }).to(icon, { y: 0, duration: .3, ease: 'power2.in' });
+    reveal($('.close'), gsap.timeline()
+      .from(icon, { opacity: 0, scale: .7, duration: .5, ease: 'back.out(1.8)' })
+      .from($$('.close h2, .close p, .close .ctas'), { opacity: 0, y: 18, duration: .6, ease: 'power3.out', stagger: .08 }, .25),
+      bounce, 'top 85%', .4);
+    replay(icon, bounce);
+
+    // ---- The hoard: things fly to it, and the footer fills ----------------------
+    var hoardPill = $('#hoard-pill'), bubbleEl = $('#bubble'), footOn = false;
+    // While the footer's own hoard is in view the pill steps aside, and finds land in the nest.
+    whileOnScreen('.hoard', function (on) {
+      footOn = on;
+      gsap.to(hoardPill, { autoAlpha: on ? 0 : 1, y: on ? 14 : 0, duration: .25, overwrite: true });
+    });
+    var hoardTl = gsap.timeline()
+      .call(lightUp, [$('.hoard-head')], 0)
+      .from($$('.hoard-head > *, .rhyme'), { opacity: 0, y: 24, duration: .7, ease: 'power3.out', stagger: .08 }, 0)
+      .from($$('.slot'), { opacity: 0, scale: .6, y: 10, duration: .45, ease: 'back.out(2)', stagger: .05 }, .3)
+      .from('.hoard-nest', { opacity: 0, y: 30, duration: .8, ease: 'power3.out' }, .2);
+    if ($$('.pile.got').length) hoardTl.from($$('.pile.got'), { scale: 0, duration: .45, ease: 'back.out(2.6)', stagger: .06 }, .7);
+    reveal($('.hoard-head'), hoardTl, null, 'top 84%');
+
+    // The wordmark grows up out of the bottom edge, waves when pointed at, and
+    // its gem gives off the odd sparkle.
+    var wm = $('#wordmark'), letters = $$('#wordmark > span'), wmGemEl = $('.wm-gem');
+    reveal(wm, gsap.timeline().from(letters, { yPercent: 55, opacity: 0, duration: 1, ease: 'expo.out', stagger: .06 }), null, 'top 96%');
+    var wmShine = gsap.timeline({ repeat: -1, repeatDelay: 4.2, paused: true })
+      .call(function () { var c = centre(wmGemEl.getBoundingClientRect()); burst(c.x, c.y, 4, 26); }, null, 1.2);
+    whileOnScreen(wm, function (on) { if (on) wmShine.resume(); else wmShine.pause(); });
+    if (fine) {
+      var waving = false;
+      listen(wm, 'pointerenter', function () {
+        if (waving) return;
+        waving = true;
+        gsap.timeline({ onComplete: function () { waving = false; } })
+          .to(letters, { y: -16, duration: .2, ease: 'power2.out', stagger: .05 })
+          .to(letters, { y: 0, duration: .55, ease: 'bounce.out', stagger: .05 }, .2);
+      });
+    }
+
+    // A find: it pops where it was found, then arcs to the pill -- or, with the
+    // footer in view, into its place in the nest.
+    M.fly = function (k, from, done) {
+      var el = spawn('fx-t', '<svg viewBox="0 0 48 48"><use href="#t-' + (k === 'paint' ? 'diamond' : k) + '"/></svg>');
+      if (k === 'paint' && found.paint) paintGem(el, found.paint.hex);
+      var fr = from && from.top < innerHeight && from.top + (from.height || 0) > 0
+        ? from : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+      var target = footOn ? $('.pile[data-k="' + k + '"]') : hoardPill;
+      if (!footOn && hoardPill.hidden) {
+        hoardPill.hidden = false;
+        gsap.fromTo(hoardPill, { scale: 0, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: .4, ease: 'back.out(2)' });
+      }
+      var a = centre(fr), b = centre(target.getBoundingClientRect());
+      burst(a.x, a.y, 10, 60);
+      gsap.set(el, { x: a.x - 23, y: a.y - 23, scale: 0, rotation: -30 });
+      gsap.timeline({ onComplete: function () { el.remove(); done(); land(target); } })
+        .to(el, { scale: 1.3, rotation: 10, duration: .35, ease: 'back.out(2.2)' })
+        .to(el, { scale: 1, rotation: 0, duration: .2 })
+        .to(el, { x: b.x - 23, duration: .75, ease: 'power1.inOut' }, '+=.3')
+        .to(el, { y: Math.min(a.y, b.y) - 113, duration: .3, ease: 'power2.out' }, '<')
+        .to(el, { y: b.y - 23, duration: .45, ease: 'power2.in' }, '>')
+        .to(el, { scale: target === hoardPill ? .45 : .55, rotation: 24, duration: .5, ease: 'power1.in' }, '<-.05');
+    };
+    function land(target) {
+      if (target === hoardPill) gsap.fromTo(hoardPill, { scale: 1.25 }, { scale: 1, duration: .6, ease: 'elastic.out(1, .4)' });
+      else gsap.fromTo(target, { scale: 0 }, { scale: 1, duration: .5, ease: 'back.out(2.6)' });
+      var c = centre(target.getBoundingClientRect());
+      burst(c.x, c.y, 6, 36);
+    }
+    // Seven of seven: the crown drops onto the bird and the hoard goes up in the air.
+    M.crown = function () {
+      gsap.fromTo('.perch .crown', { y: -120, rotation: -40 }, { y: 0, rotation: 0, duration: 1, ease: 'bounce.out', delay: .2 });
+      gsap.from('#secret', { opacity: 0, y: 14, duration: .7, ease: 'power3.out', delay: .3 });
+      // The price stamps down to its new number, and the line about it slides in.
+      gsap.fromTo('#price-coin', { scale: 1.5, rotation: -10 },
+        { scale: 1, rotation: 0, duration: .7, ease: 'back.out(2.2)', delay: .15, transformOrigin: '0% 100%', overwrite: 'auto' });
+      gsap.from(['#price-was', '#deal'], { opacity: 0, y: 12, duration: .6, ease: 'power3.out', delay: .3, stagger: .1 });
+      var kinds = ['diamond', 'coin', 'diamond', 'feather', 'diamond', 'ring'], tints = ['', ' gem-violet', ' gem-gold'];
+      for (var i = 0; i < 26; i++) {
+        var el = spawn('fx-t' + tints[i % 3], '<svg viewBox="0 0 48 48"><use href="#t-' + kinds[i % kinds.length] + '"/></svg>');
+        var x = innerWidth / 2 - 23, y = innerHeight * .42 - 23;
+        var ang = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = 220 + Math.random() * 280;
+        gsap.set(el, { x: x, y: y, scale: .3 + Math.random() * .5, rotation: Math.random() * 360 });
+        gsap.to(el, { x: x + Math.cos(ang) * v, rotation: '+=' + (200 + Math.random() * 360), duration: 1.7, ease: 'power1.out' });
+        gsap.timeline({ onComplete: el.remove.bind(el) })
+          .to(el, { y: y + Math.sin(ang) * v * .9, duration: .6, ease: 'power2.out' })
+          .to(el, { y: innerHeight + 80, duration: 1.1, ease: 'power2.in' });
+      }
+    };
+    // The old code: it rains coins.
+    M.rain = function () {
+      for (var i = 0; i < 18; i++) {
+        var el = spawn('fx-coin', '<svg viewBox="0 0 48 48"><use href="#t-coin"/></svg>'), x = Math.random() * (innerWidth - 30);
+        gsap.set(el, { x: x, y: -60 - Math.random() * 240, rotation: Math.random() * 180, scale: .7 + Math.random() * .6 });
+        gsap.to(el, { y: innerHeight + 70, x: x + (Math.random() - .5) * 140, rotation: '+=' + (240 + Math.random() * 360),
+          duration: 1.3 + Math.random() * .9, delay: Math.random() * .5, ease: 'power1.in', onComplete: el.remove.bind(el) });
+      }
+    };
+    // The price, tossed like a coin.
+    M.flip = function (el) {
+      gsap.timeline({ defaults: { overwrite: 'auto' } })
+        .to(el, { rotationX: 720, y: -28, duration: .5, ease: 'power2.out', transformPerspective: 500 })
+        .to(el, { y: 0, duration: .45, ease: 'bounce.out' })
+        .set(el, { rotationX: 0 });
+      var c = centre(el.getBoundingClientRect());
+      burst(c.x, c.y - 10, 8, 46);
+    };
+    // The gem in "copy" jumps when touched, and the bird looks over at it.
+    M.gemPop = function () {
+      var g = $('.gem-o'), c = centre(g.getBoundingClientRect());
+      gsap.fromTo(g, { scale: 1.4, rotation: -24 }, { scale: 1, rotation: 0, duration: .7, ease: 'elastic.out(1, .4)', overwrite: 'auto' });
+      burst(c.x, c.y, 10, 56);
+      if (idle && heroOn) {
+        poked = Date.now();
+        turn(c.x < centre(face.getBoundingClientRect()).x ? -1 : 1);
+        hop(1);
+      }
+    };
+    M.poke = function () {
+      poked = Date.now();
+      hop(1);
+      var r = perch.getBoundingClientRect();
+      burst(r.left + r.width * .5, r.top + r.height * .3, 4, 28);
+    };
+    M.bubble = function (on) {
+      if (on) gsap.fromTo(bubbleEl, { scale: .4, opacity: 0, y: 8 }, { scale: 1, opacity: 1, y: 0, duration: .35, ease: 'back.out(2.2)', overwrite: true });
+      else gsap.to(bubbleEl, { opacity: 0, scale: .85, duration: .18, ease: 'power2.in', overwrite: true,
+        onComplete: function () { bubbleEl.classList.remove('on'); } });
+    };
+    // A copy: the text lifts off the page and drops into the notch as the newest
+    // clip, pushing the others along.
+    M.clip = function (text, rect, card, settle) {
+      var strip = $('.p-strip'), cards = $$('.p-strip .p-card');
+      var step = cards.length ? cards[0].offsetWidth + 8 : 120, seen = heroOn;
+      strip.insertBefore(card, strip.firstChild);
+      settle();
+      // To 0, not to wherever they are: two copies can come faster than this.
+      gsap.fromTo(cards, { x: -step }, { x: 0, duration: .55, ease: 'power3.out', overwrite: 'auto' });
+      gsap.from(card, { autoAlpha: 0, y: -34, scale: .7, duration: .55, ease: 'back.out(1.8)', delay: seen && rect ? .5 : 0 });
+      if (!rect) return;
+      var chip = spawn('fx-clip', '');
+      chip.textContent = text;
+      var w = chip.offsetWidth, h = chip.offsetHeight, a = centre(rect);
+      var b = seen ? centre(card.getBoundingClientRect()) : { x: innerWidth / 2, y: -40 };
+      gsap.set(chip, { x: a.x - w / 2, y: a.y - h / 2, scale: .8, autoAlpha: 0 });
+      gsap.timeline({ onComplete: chip.remove.bind(chip) })
+        .to(chip, { autoAlpha: 1, scale: 1, duration: .2, ease: 'back.out(2)' })
+        .to(chip, { x: b.x - w / 2, y: b.y - h / 2, scale: .55, duration: .6, ease: 'power2.in' }, '+=.15')
+        .to(chip, { autoAlpha: 0, duration: .15 }, '-=.12');
+    };
+    M.wobble = function (el) {
+      gsap.fromTo(el, { rotation: -22 }, { rotation: 0, duration: .9, ease: 'elastic.out(1.2, .3)', overwrite: true });
+      var c = centre(el.getBoundingClientRect());
+      burst(c.x, c.y, 5, 30);
+    };
+
+    // ---- The black buttons give off a little sparkle ---------------------------
+    if (fine) $$('.btn:not(.ghost), .mb-cta').forEach(function (b) {
+      var last = 0;
+      listen(b, 'pointerenter', function () {
+        if (Date.now() - last < 900) return;
+        last = Date.now();
+        var r = b.getBoundingClientRect();
+        burst(r.right - 8, r.top + 4, 3, 26);
+        burst(r.left + 10, r.bottom - 3, 2, 20);
+        var icon = $('svg', b);
+        if (icon) gsap.fromTo(icon, { y: -4 }, { y: 0, duration: .5, ease: 'bounce.out', overwrite: true });
+      });
+    });
+
+    // ---- Toast: in from where it sits, out faster than in -----------------------
+    M.toast = function (up, again) {
+      gsap.killTweensOf(toast);
+      if (!up) {
+        gsap.to(toast, { opacity: 0, y: 14, scale: .96, duration: .2, ease: 'power2.in',
+          onComplete: function () { if (!toastUp) toast.hidden = true; } });
+        return;
+      }
+      if (again) gsap.fromTo(toast, { scale: 1.05 }, { scale: 1, opacity: 1, y: 0, duration: .35, ease: 'power2.out' });
+      else gsap.fromTo(toast, { opacity: 0, y: 26, scale: .9 }, { opacity: 1, y: 0, scale: 1, duration: .45, ease: 'back.out(1.9)' });
+      gsap.fromTo(toastDot, { scale: 0 }, { scale: 1, duration: .45, ease: 'back.out(3)', delay: .1, overwrite: true });
+    };
+
+    listen(window, 'beforeprint', function () { pending.forEach(function (t) { t.progress(1); }); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { ScrollTrigger.refresh(); });
+
+    return function () {
+      off.forEach(function (f) { f(); });
+      if (nextHop) nextHop.kill();
+      if (swap) swap.progress(1);
+      gsap.killTweensOf([bird, face, toast, toastDot]);
+      gsap.set([bird, face], { clearProps: 'transform' });
+      gsap.set([toast, toastDot], { clearProps: 'transform,opacity' });
+      toast.hidden = !toastUp;
+      fx.innerHTML = '';
+      gsap.set(loot.concat(loot.map(function (lg) { return $('svg', lg); })), { clearProps: 'transform,opacity,visibility' });
+      gsap.set([hoardPill, bubbleEl, dropped], { clearProps: 'transform,opacity,visibility' });
+      bubbleEl.classList.remove('on');
+      $$('.eyebrow.lit').forEach(function (e) { e.classList.remove('lit'); });
+      root.classList.remove('m-mask');
+    };
+  }
+})();
+</script>

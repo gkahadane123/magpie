@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<title>Tell me when it&#8217;s ready &#183; Magpie</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="../icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+  /* One deliberate light world: a black panel hanging off a white screen edge.
+     The whole design rests on that contrast, so there is no dark variant. */
+  :root {
+    --paper:      #FFFFFF;
+    --mist:       #F2F5F4;   /* raised quiet surfaces, faint teal cast       */
+    --mist-2:     #E7ECEB;
+    --ink:        #0B0F0E;   /* text, and the panel itself                   */
+    --graphite:   #56615E;   /* secondary text, AA on white                  */
+    --faint:      #687572;   /* fine print, 4.8:1                            */
+    --line:       rgba(11,15,14,.10);
+    --sheen:      #0A7A68;   /* teal as text on white, 5.3:1                 */
+    --sheen-lit:  #2ED3B7;   /* the app's real teal, for use on black        */
+    --shimmer:    #6553F0;   /* tail violet -- inside illustrations only      */
+    --butter:     #FFE58A;   /* sticker notes                                */
+    --panel-2:    #181E1D;
+    --panel-ink:  #EEF3F2;
+    --panel-mute: #8A9794;
+    --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+    --font-body:    "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-mono:    "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --display-weight: 800;
+    --display-track:  -0.035em;
+    --gem: .56em;              /* sized to the display face's x-height         */
+    --shadow-1: 0 8px 22px -12px rgba(11,15,14,.4);
+    --shadow-2: 0 30px 60px -34px rgba(11,15,14,.5);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html { background: var(--paper); scroll-behavior: smooth; scroll-padding-bottom: 88px; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 16px/1.55 var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  img { max-width: 100%; height: auto; }
+  /* Author display rules outrank the browser's own [hidden]; restate it so the
+     toast stays gone when the page is self-hosted without the viewer's reset. */
+  [hidden] { display: none !important; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--sheen); outline-offset: 3px; border-radius: 6px; }
+  .skip {
+    position: absolute; left: 12px; top: -60px; z-index: 50;
+    background: var(--ink); color: var(--paper); padding: 10px 14px; border-radius: 10px;
+    font-weight: 600; text-decoration: none;
+  }
+  .skip:focus { top: 12px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: .98;
+    margin: 0; text-wrap: balance;
+  }
+  /* Sized so the longest title (about 19em) fits one line wherever the size
+     tracks the viewport; only phones need a second line. Below 390 everything
+     shrinks along, so that what fits there fits on smaller ones as well. */
+  h2 { font-size: min(6.77vw, clamp(1.65rem, 4.4vw, 3.15rem)); }
+  h3 { font-size: 1.24rem; letter-spacing: calc(var(--display-track) * .6); line-height: 1.15; }
+  p { margin: 0; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 14px 24px; border-radius: 99px;
+    background: var(--ink); color: var(--paper);
+    font: 600 .98rem/1 var(--font-body); text-decoration: none;
+    border: 0; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-1); }
+  .btn:active { transform: translateY(0) scale(.98); }
+  .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .btn.ghost:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  /* ---- The small pages: one question, in the middle of a white page ------ */
+  body { min-height: 100vh; min-height: 100svh; display: grid; }
+  main { width: 100%; max-width: 780px; margin: auto; padding: 48px 20px 72px; text-align: center; }
+  .home { display: inline-block; border-radius: 17px; }
+  .home img { display: block; width: 72px; height: 72px; }
+  /* Sized so that every title here fits on one line, down to 360 wide. */
+  h1 { margin-top: 24px; font-size: clamp(1.4rem, 6.5vw, 3.15rem); }
+  h1:focus-visible { outline: none; }   /* it only has the focus so that it is read out */
+  .lead { margin: 16px auto 0; max-width: 38rem; font-size: 1.06rem; color: var(--graphite); text-wrap: balance; }
+
+  form { max-width: 480px; margin: 30px auto 0; }
+  fieldset { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .row { display: flex; gap: 10px; }
+  .row input { flex: 1; }
+  .row .btn { flex: none; }
+  input, textarea {
+    min-width: 0; min-height: 48px; padding: 0 20px; border-radius: 99px;
+    font: 400 1rem/1.5 var(--font-body); color: var(--ink); background: var(--paper);
+    border: 1.5px solid #C6D0CD; transition: border-color .15s ease;
+    -webkit-appearance: none; appearance: none;
+  }
+  textarea { display: block; width: 100%; min-height: 128px; padding: 14px 20px; border-radius: 24px; resize: vertical; }
+  input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
+  input:hover, textarea:hover { border-color: var(--graphite); }
+  input:focus, textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+  .btn:disabled { opacity: .55; cursor: default; transform: none; box-shadow: none; }
+  fieldset:disabled input, fieldset:disabled textarea { background: var(--mist); border-color: var(--line); }
+
+  .note { margin-top: 14px; min-height: 1.5em; font-size: .85rem; color: var(--faint); text-wrap: balance; }
+  .note + .note { margin-top: 8px; }
+  .note code { font: 500 .95em/1 var(--font-mono); color: var(--ink); white-space: nowrap; }
+  /* Something to put right. It says so in words, so it needs no colour. */
+  .note.wrong { color: var(--ink); font-weight: 500; }
+  .found { margin-top: 14px; font-size: .9rem; font-weight: 500; text-wrap: balance; }
+  .found:not([hidden]) + .note { margin-top: 6px; }
+  .found svg { width: 17px; height: 17px; margin-right: 6px; vertical-align: -.22em; }
+  .more { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin-top: 26px; }
+  .more a, .more button {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
+    font: 500 .95rem/1 var(--font-body); color: var(--sheen); text-decoration: underline; text-underline-offset: 3px;
+  }
+  .lead + .btn { margin-top: 28px; }
+  .preview { margin-top: 26px; font-size: .85rem; color: var(--graphite); }
+  .preview span { display: inline-block; padding: 7px 12px; border-radius: 8px; background: var(--butter); color: var(--ink); font-weight: 500; }
+  /* For machines that fill in every field they find. */
+  .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+  /* It arrived: the icon bounces like an app opening in the Dock. */
+  .sent .home { animation: hop .6s cubic-bezier(.3,0,.4,1) 2; }
+  @keyframes hop { 0%, 100% { transform: none; } 45% { transform: translateY(-20px); } }
+
+  @media (max-width: 480px) {
+    .row { flex-direction: column; }
+    .row .btn { justify-content: center; min-height: 48px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sent .home { animation: none; }
+    .btn, input, textarea { transition: none; }
+  }
+</style>
+<body>
+<main>
+  <a class="home" href="../"><img src="../icon.png" width="72" height="72" alt="Magpie, the main page"></a>
+  <div id="ask">
+    <h1>One e-mail, when it&#8217;s ready</h1>
+    <p class="lead">A window for everything you keep, and no limit on how many. $10, once.</p>
+    <form id="form" action="" method="post" novalidate>
+      <fieldset disabled>
+        <div class="row">
+          <label class="sr-only" for="email">Your e-mail address</label>
+          <input id="email" name="email" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="you@example.com" aria-describedby="note" required>
+          <button class="btn" type="submit">Tell me when</button>
+        </div>
+      </fieldset>
+      <div class="trap" aria-hidden="true"><label>Leave this empty <input name="_gotcha" tabindex="-1" autocomplete="off"></label></div>
+      <p class="found" data-hoard hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path style="fill:var(--g2,#2ED3B7)" d="M15 10h18l10 8H5z"/>
+      <path style="fill:var(--g1,#A6F4E6)" d="M15 10h18l4 8H11z"/>
+      <path style="fill:var(--g3,#139C86)" d="M33 10l10 8h-6z"/>
+      <path style="fill:var(--g2,#2ED3B7)" d="M5 18h38L24 42z"/>
+      <path style="fill:var(--g4,#63E3CD)" d="M11 18h13v24z"/>
+      <path style="fill:var(--g3,#139C86)" d="M37 18h6L24 42z"/>
+      <path fill="#fff" d="M19.5 11.2c.3 1.9 1.6 3.2 3.5 3.5-1.9.3-3.2 1.6-3.5 3.5-.3-1.9-1.6-3.2-3.5-3.5 1.9-.3 3.2-1.6 3.5-3.5z"/></svg>You found all seven. $2&nbsp;off is kept with your address.</p>
+      <p class="note wrong" id="note">This page can&#8217;t take addresses yet. Please come back in a few days.</p>    </form>
+  </div>
+  <div id="done" hidden>
+    <h1 tabindex="-1">That&#8217;s noted</h1>
+    <p class="lead">You will get one e-mail, on the day it comes out. The notch panel stays free until then, and after.</p>
+    <p class="found" data-hoard hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path style="fill:var(--g2,#2ED3B7)" d="M15 10h18l10 8H5z"/>
+      <path style="fill:var(--g1,#A6F4E6)" d="M15 10h18l4 8H11z"/>
+      <path style="fill:var(--g3,#139C86)" d="M33 10l10 8h-6z"/>
+      <path style="fill:var(--g2,#2ED3B7)" d="M5 18h38L24 42z"/>
+      <path style="fill:var(--g4,#63E3CD)" d="M11 18h13v24z"/>
+      <path style="fill:var(--g3,#139C86)" d="M37 18h6L24 42z"/>
+      <path fill="#fff" d="M19.5 11.2c.3 1.9 1.6 3.2 3.5 3.5-1.9.3-3.2 1.6-3.5 3.5-.3-1.9-1.6-3.2-3.5-3.5 1.9-.3 3.2-1.6 3.5-3.5z"/></svg>$2&nbsp;off is kept with your address.</p>
+    <p class="more"><a href="../">Back to Magpie</a></p>
+  </div>
+</main>
+<script>
+(function () {
+  // What ready/ and feedback/ have in common: reading an address, sending what was typed,
+  // and saying plainly how that went. Where it goes is in settings.json.
+  var WHERE = '', PREVIEW = false;
+  var form = document.getElementById('form'), fields = form.querySelector('fieldset');
+  var button = form.querySelector('.btn'), label = button.textContent;
+  var note = document.getElementById('note'), quiet = note.textContent;
+
+  // What is missing in an address, in words. Nothing if it could be one.
+  function trouble(address) {
+    var at = address.split('@');
+    if (/\s/.test(address)) return 'There is a space in that address.';
+    if (at.length === 1) return 'There is no @ in that address.';
+    if (at.length > 2) return 'There is more than one @ in that address.';
+    if (!at[0]) return 'The part before the @ is missing.';
+    if (!at[1]) return 'The part after the @ is missing.';
+    if (address.indexOf(',') !== -1) return 'There is a comma in that address.';
+    if (/^\.|\.\.|\.$|[<>()[\]\\;:"]/.test(at[0]) || /^[.-]|\.\.|[<>()[\]\\;:"\/_]/.test(at[1])) return 'Something in that address is off. Is there a typing mistake?';
+    if (!/[^.]\.[^.]{2,}$/.test(at[1])) return 'The end of that address is missing: .com, for example.';
+    return '';
+  }
+  // Says what is wrong under the fields, and puts the cursor where it can be put right.
+  function wrong(text, field) {
+    note.textContent = text;
+    note.classList.add('wrong');
+    if (!field) return;
+    field.setAttribute('aria-invalid', 'true');
+    field.focus();
+  }
+  function calm() {
+    note.textContent = quiet;
+    note.classList.remove('wrong');
+    Array.prototype.forEach.call(form.elements, function (f) { f.removeAttribute('aria-invalid'); });
+  }
+  form.addEventListener('input', calm);
+
+  // What was typed stays in the fields until it has arrived.
+  function send(what, done) {
+    function over() {
+      fields.disabled = false;
+      button.textContent = label;
+      form.removeAttribute('aria-busy');
+    }
+    function arrived() {
+      over();
+      form.reset();
+      document.getElementById('ask').hidden = true;
+      var thanks = document.getElementById('done');
+      thanks.hidden = false;
+      document.body.classList.add('sent');
+      thanks.querySelector('h1').focus();
+      if (done) done();
+    }
+    calm();
+    fields.disabled = true;
+    button.textContent = 'Sending\u2026';
+    form.setAttribute('aria-busy', 'true');
+    if (PREVIEW) { setTimeout(arrived, 500); return; }
+
+    var body = new FormData(), stop = new AbortController();
+    var late = setTimeout(function () { stop.abort(); }, 15000);
+    Object.keys(what).forEach(function (k) { if (what[k]) body.append(k, what[k]); });
+    body.append('_gotcha', form.elements._gotcha.value);
+    fetch(WHERE, { method: 'POST', body: body, headers: { Accept: 'application/json' }, signal: stop.signal })
+      .then(function (answer) { if (!answer.ok) throw new Error(answer.status); arrived(); })
+      .catch(function () {
+        over();
+        wrong('That didn\u2019t go through. What you typed is still here: try again in a minute.');
+        button.focus();
+      })
+      .then(function () { clearTimeout(late); });
+  }
+  // All seven shiny things from the main page: it keeps them in this browser, and its
+  // link says so as well, for browsers that keep nothing.
+  var all = /[?&]hoard=7\b/.test(location.search);
+  try {
+    var found = JSON.parse(localStorage.getItem('magpie-hoard') || '{}') || {};
+    all = all || ['diamond', 'clip', 'paint', 'ring', 'key', 'coin', 'feather'].every(function (k) { return found[k]; });
+  } catch (e) {}
+  if (all && !fields.disabled) Array.prototype.forEach.call(document.querySelectorAll('[data-hoard]'), function (p) { p.hidden = false; });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = form.elements.email, address = email.value.trim();
+    var why = address ? trouble(address) : 'Type your e-mail address first.';
+    if (why) { wrong(why, email); return; }
+    send({ email: address, about: 'Tell me when it is ready', hoard: all ? 'All seven found: $2 off' : '', _subject: 'Magpie: tell me when' });
+  });
+})();
+</script>
